@@ -39,11 +39,28 @@ let
 
   listen = import ./listen.nix { inherit lib; };
   restartBackoff = import ../restart-backoff.nix;
+  secretRestart = import ../secret-restart.nix { inherit lib pkgs config; };
   syslog = import ./syslog.nix { inherit lib; };
   # The unit keeps its empty capability set unless a syslog port is below 1024
   # (the same rule as vmauth, docs/decisions/0015).
   needsLowPort = supportsSyslog && syslog.needsLowPort cfg.syslog;
   tlsFiles = lib.optionalAttrs supportsSyslog (syslog.tlsFiles cfg.syslog);
+  secretUnitName = "${unitName}-secret-restart";
+  secretUnits = secretRestart.mkUnits {
+    name = secretUnitName;
+    description = "Restart ${unitName} after one of its secret files changed";
+    credentials = lib.mapAttrsToList (id: path: {
+      unit = "${unitName}.service";
+      inherit id path;
+    }) tlsFiles;
+    pathUnits = lib.mapAttrs' (
+      n: path:
+      lib.nameValuePair "${unitName}-secret-watch-${n}" {
+        description = "Watch ${unitName}'s ${n} file for replacement";
+        files = escapeEnvironment path;
+      }
+    ) tlsFiles;
+  };
   # What the module itself dials (readiness probe, snapshot call, effectiveUrl):
   # loopback for a wildcard listenAddress (:port, 0.0.0.0:port, [::]:port).
   bindAddr = listen.connectAddr cfg.listenAddress;
@@ -275,30 +292,11 @@ in
 
       # The unit reads a copy of each file (LoadCredential=), so a replaced file
       # must restart it. try-restart: a rotation while the service is stopped must
-      # not start it. --no-block: the path unit only re-arms once this helper
-      # finishes, so waiting for the service to come back would lose a file
-      # replaced in the meantime.
+      # not start it (docs/decisions/0038).
       (lib.mkIf (tlsFiles != { }) {
-        systemd.services."${unitName}-secret-restart" = {
-          description = "Restart ${unitName} after one of its secret files changed";
-          serviceConfig = {
-            Type = "oneshot";
-            ExecStart = "${config.systemd.package}/bin/systemctl try-restart --no-block ${unitName}.service";
-            CapabilityBoundingSet = "";
-          };
-        };
-
-        systemd.paths = lib.mapAttrs' (
-          n: path:
-          lib.nameValuePair "${unitName}-secret-watch-${n}" {
-            description = "Watch ${unitName}'s ${n} file for replacement";
-            wantedBy = [ "multi-user.target" ];
-            pathConfig = {
-              PathChanged = escapeEnvironment path;
-              Unit = "${unitName}-secret-restart.service";
-            };
-          }
-        ) tlsFiles;
+        systemd.services.${secretUnitName} = secretUnits.service;
+        systemd.timers.${secretUnitName} = secretUnits.timer;
+        systemd.paths = secretUnits.paths;
       })
 
       # Periodic snapshot creation (snapshot.nix).

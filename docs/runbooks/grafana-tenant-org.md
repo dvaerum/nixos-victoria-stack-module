@@ -153,8 +153,9 @@ does not cover:
 ## Rotating the token
 
 Replace the content of the tenant's `readTokenFile` and add the new token to
-`vmauth.readTokensFile`. A path unit notices the replaced file and restarts
-Grafana. Until vmauth knows the new token the tenant's datasources answer 401.
+`vmauth.readTokensFile`. The module notices the replaced file (within about a
+minute, whatever tool replaced it) and restarts Grafana. Until vmauth knows the new token the tenant's
+datasources answer 401.
 
 ## What the module provisions
 

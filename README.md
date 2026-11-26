@@ -387,6 +387,14 @@ sops-nix's own native "one encrypted file, many individually-addressed
 secrets" support (`sops.secrets."group/key".path`), or agenix, or anything
 else -- see `docs/decisions/0008-agnostic-secrets-file-options.md`.
 
+**Rotation.** A unit reads its secret files once, at start, so a replaced file
+restarts it (a unit you stopped stays stopped). This also holds for sops-nix and
+agenix, which publish a rotation by swapping a symlink rather than editing the
+file: the module compares each file with the copy its unit loaded every minute,
+so the old secret stays in use for at most about a minute after the switch. A
+`restartUnits` entry in sops-nix only makes it immediate. See
+[`docs/decisions/0038`](./docs/decisions/0038-secret-rotation-is-noticed-by-content-not-by-events.md).
+
 ## Coexisting with your own Alloy / journald-upload config
 
 The collector takes over a few things; everything else on those services stays yours.

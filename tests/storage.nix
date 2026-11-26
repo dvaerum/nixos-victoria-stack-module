@@ -2461,9 +2461,10 @@ in
       check_running(static, "vmstorage")
 
       # Oneshots are not running now; their loaded properties are authoritative.
-      for unit in ["vmstorage-snapshot", "vmauth-secret-restart"]:
+      # The restart helper keeps only what reading root-only files takes (docs/decisions/0038).
+      for unit, want in [("vmstorage-snapshot", ""), ("vmauth-secret-restart", "cap_dac_read_search")]:
           cap = dyn.succeed(f"systemctl show -p CapabilityBoundingSet --value {unit}.service").strip()
-          if cap != "":
+          if cap != want:
               problems.append(f"{unit}: CapabilityBoundingSet={cap}")
 
       assert not problems, "; ".join(problems)

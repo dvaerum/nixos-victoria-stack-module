@@ -760,13 +760,14 @@ in
                 Unit = "grafana-secret-restart.service";
               };
             "the path unit starts with the system" = watch.wantedBy == [ "multi-user.target" ];
-            # No capabilities: the helper only asks systemd to restart a unit.
-            "the helper try-restarts grafana, as a oneshot with no capabilities" =
-              evaluated.config.systemd.services.grafana-secret-restart.serviceConfig == {
-                Type = "oneshot";
-                ExecStart = "${evaluated.config.systemd.package}/bin/systemctl try-restart --no-block grafana.service";
-                CapabilityBoundingSet = "";
-              };
+            # Only what reading root-only files takes: docs/decisions/0038.
+            "the helper is a oneshot with only CAP_DAC_READ_SEARCH" =
+              let
+                sc = evaluated.config.systemd.services.grafana-secret-restart.serviceConfig;
+              in
+              sc.Type == "oneshot" && sc.CapabilityBoundingSet == [ "CAP_DAC_READ_SEARCH" ];
+            "a timer runs the helper" =
+              evaluated.config.systemd.timers.grafana-secret-restart.wantedBy == [ "timers.target" ];
           };
           failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) checks);
         in
@@ -775,6 +776,19 @@ in
         else
           throw "grafana.readTokenFile handling broken: ${builtins.toJSON failed}"
       );
+
+  # The helper compares the unit's credential copy with the source file, so its
+  # spec has the raw path and the credential's name.
+  grafana-restart-helper-compares-the-read-token =
+    testLib.mkSecretSpecCheck "grafana-restart-spec"
+      (evalWith {
+        imports = [ grafanaTokenWiring ];
+        services.victoriaStack = {
+          metrics.enable = true;
+          grafana.enable = true;
+        };
+      }).config.systemd.services.grafana-secret-restart.serviceConfig
+      [ "grafana.service grafana-read-token ${grafanaReadTokenFile}" ];
 
   # LoadCredential= and PathChanged= expand systemd specifiers, so a `%` in the
   # operator's path must be doubled to arrive literally; a plain path (a `:`

@@ -10,6 +10,7 @@ let
   cfg = config.services.victoriaCollector;
   common = import ./common.nix { inherit lib; };
   restartBackoff = import ../restart-backoff.nix;
+  secretRestart = import ../secret-restart.nix { inherit lib pkgs config; };
   needsAlloyOtlp = common.needsAlloyOtlp cfg;
   configAlloyText = import ./config.alloy.nix { inherit lib cfg; };
 
@@ -90,6 +91,21 @@ let
     lib.optional needsAlloyOtlp "alloy.service"
     ++ lib.optional cfg.logs.enable "victoria-collector-journal-upload-token.service";
   systemctl = "${config.systemd.package}/bin/systemctl";
+  secretUnitName = "victoria-collector-write-token-restart";
+  secretUnits = secretRestart.mkUnits {
+    name = secretUnitName;
+    description = "Restart the collector units after the write-token file changed";
+    credentials = map (unit: {
+      inherit unit;
+      id = "write-token";
+      path = cfg.writeTokenFile;
+    }) tokenRestartUnits;
+    pathUnits.victoria-collector-write-token-watch = {
+      description = "Watch the write-token file for replacement";
+      files = cfg.writeTokenFile;
+    };
+    extraExecStart = lib.optional cfg.logs.enable (lib.getExe startUploaderIfTokenFailed);
+  };
 in
 {
   config = lib.mkMerge [
@@ -332,29 +348,13 @@ in
         };
       };
 
-      # try-restart: a unit stopped on purpose stays stopped. --no-block: the path
-      # unit only re-arms once this helper finishes, so waiting for the restart
-      # would lose a file replaced meanwhile (same as the storage units' watchers).
-      # The second ExecStart heals an uploader left dead by an unusable first file.
-      systemd.services.victoria-collector-write-token-restart = {
-        description = "Restart the collector units after the write-token file changed";
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = [
-            "${systemctl} try-restart --no-block ${lib.concatStringsSep " " tokenRestartUnits}"
-          ]
-          ++ lib.optional cfg.logs.enable (lib.getExe startUploaderIfTokenFailed);
-          CapabilityBoundingSet = "";
-        };
-      };
-      systemd.paths.victoria-collector-write-token-watch = {
-        description = "Watch the write-token file for replacement";
-        wantedBy = [ "multi-user.target" ];
-        pathConfig = {
-          PathChanged = cfg.writeTokenFile;
-          Unit = "victoria-collector-write-token-restart.service";
-        };
-      };
+      # try-restart: a unit stopped on purpose stays stopped (docs/decisions/0038).
+      # The helper's second ExecStart heals an uploader left dead by an unusable
+      # first file.
+      systemd.services.${secretUnitName} = secretUnits.service;
+      systemd.timers.${secretUnitName} = secretUnits.timer;
+      systemd.paths.victoria-collector-write-token-watch =
+        secretUnits.paths.victoria-collector-write-token-watch;
     })
   ];
 }

@@ -1208,6 +1208,20 @@ in
         });
     };
 
+  # The restart helper compares each file with the unit's credential copy.
+  tls-restart-helper-compares-both-files =
+    testLib.mkSecretSpecCheck "syslog-tls-restart-spec"
+      (evalWith {
+        services.victoriaStack.logs = {
+          enable = true;
+          syslog.tls = tlsSlot "192.0.2.10" 6514;
+        };
+      }).config.systemd.services.victorialogs-secret-restart.serviceConfig
+      [
+        "victorialogs.service syslog-tls-cert /run/fake-cert.pem"
+        "victorialogs.service syslog-tls-key /run/fake-key.pem"
+      ];
+
   # The unit only sees a copy of the files (LoadCredential=), so a replaced
   # file must restart it; like vmauth's watchers, and only while a tls slot exists.
   tls-secret-watchers-exist-only-with-a-tls-slot =
@@ -1224,7 +1238,6 @@ in
         syslog:
         lib.filterAttrs (n: _: lib.hasPrefix "victorialogs-secret-watch-" n) (eval syslog).systemd.paths;
       withTls = watchers { tls = tlsSlot "192.0.2.10" 6514; };
-      restart = (eval { tls = tlsSlot "192.0.2.10" 6514; }).systemd.services.victorialogs-secret-restart;
       filesButOff = {
         tcp = slot "192.0.2.10" 5514;
         tls = {
@@ -1246,9 +1259,9 @@ in
       "both trigger the restart helper" = lib.all (
         w: w.pathConfig.Unit == "victorialogs-secret-restart.service"
       ) (lib.attrValues withTls);
-      "the helper try-restarts without blocking" =
-        restart.serviceConfig.ExecStart
-        == "${(eval { }).systemd.package}/bin/systemctl try-restart --no-block victorialogs.service";
+      "a timer runs the helper" =
+        (eval { tls = tlsSlot "192.0.2.10" 6514; }).systemd.timers.victorialogs-secret-restart.wantedBy
+        == [ "timers.target" ];
       # certFile/keyFile are set but the slot is off: LoadCredential= would name
       # a file nothing asked for and the unit would fail to start.
       "files with the slot disabled: no credential" =

@@ -906,8 +906,9 @@ in
           }"
       );
 
-  # Empty capability set everywhere, except the one oneshot that changes a file's
-  # group (a real boot proves it needs CAP_CHOWN: "" made it fail).
+  # Empty capability set everywhere, except the oneshot that changes a file's
+  # group (a real boot proves it needs CAP_CHOWN: "" made it fail) and the restart
+  # helper, which reads root-only files and other units' credential copies.
   collector-oneshots-drop-capabilities = pkgs.runCommand "collector-oneshots-drop-capabilities" { } (
     let
       units =
@@ -923,7 +924,8 @@ in
       caps = n: units.${n}.serviceConfig.CapabilityBoundingSet;
       checks = {
         "token file start helper: none" = caps "victoria-collector-write-token-appeared" == "";
-        "token file restart helper: none" = caps "victoria-collector-write-token-restart" == "";
+        "token file restart helper: only CAP_DAC_READ_SEARCH" =
+          caps "victoria-collector-write-token-restart" == [ "CAP_DAC_READ_SEARCH" ];
         "journal-upload token oneshot: only CAP_CHOWN" =
           caps "victoria-collector-journal-upload-token" == [ "CAP_CHOWN" ];
       };
@@ -1389,21 +1391,16 @@ in
         "restart watcher: path changed" =
           both.systemd.paths.victoria-collector-write-token-watch.pathConfig.PathChanged
           == "/run/secrets/write-token";
-        "restart helper: try-restart, without blocking" =
-          lib.head (lib.toList restarter.ExecStart)
-          == "${systemctl} try-restart --no-block alloy.service victoria-collector-journal-upload-token.service";
         "restart helper: starts the uploader when its token render failed" =
           lib.length (lib.toList restarter.ExecStart) == 2
           && lib.length (lib.toList (restartOf metricsOnly)) == 1;
-        "metrics only: only alloy is started and restarted" =
-          startOf metricsOnly == "${systemctl} start --no-block alloy.service"
-          && restartOf metricsOnly == [ "${systemctl} try-restart --no-block alloy.service" ];
-        "logs only: only the uploader is started and restarted" =
+        "metrics only: only alloy is started" =
+          startOf metricsOnly == "${systemctl} start --no-block alloy.service";
+        "logs only: only the uploader is started" =
           startOf logsOnly == "${systemctl} start --no-block systemd-journal-upload.service"
-          &&
-            lib.head (lib.toList (restartOf logsOnly))
-            == "${systemctl} try-restart --no-block victoria-collector-journal-upload-token.service"
           && lib.length (lib.toList (restartOf logsOnly)) == 2;
+        "a timer runs the restart helper" =
+          both.systemd.timers.victoria-collector-write-token-restart.wantedBy == [ "timers.target" ];
         "no token file: no path units, no check" =
           !(noToken.systemd.paths ? victoria-collector-write-token-appeared)
           && !(noToken.systemd.paths ? victoria-collector-write-token-watch)
@@ -1419,6 +1416,41 @@ in
       else
         throw "write-token delivery unit shapes wrong for: ${builtins.toJSON (builtins.attrNames failed)}"
     );
+
+  # Which units the restart helper compares the token for: what loads it.
+  write-token-restart-specs =
+    let
+      specFor =
+        module:
+        (evalWithCollector {
+          services.victoriaCollector = {
+            writeEndpoint = "http://127.0.0.1:4204";
+            writeTokenFile = "/run/secrets/write-token";
+            hostType = "server";
+          }
+          // module;
+        }).config.systemd.services.victoria-collector-write-token-restart.serviceConfig;
+      alloyLine = "alloy.service write-token /run/secrets/write-token";
+      uploaderLine = "victoria-collector-journal-upload-token.service write-token /run/secrets/write-token";
+    in
+    pkgs.linkFarm "write-token-restart-specs" {
+      both =
+        testLib.mkSecretSpecCheck "restart-spec-both"
+          (specFor {
+            metrics.enable = true;
+            logs.enable = true;
+          })
+          [
+            alloyLine
+            uploaderLine
+          ];
+      metrics-only = testLib.mkSecretSpecCheck "restart-spec-metrics" (specFor {
+        metrics.enable = true;
+      }) [ alloyLine ];
+      logs-only = testLib.mkSecretSpecCheck "restart-spec-logs" (specFor {
+        logs.enable = true;
+      }) [ uploaderLine ];
+    };
 
   alloy-web-ui-does-not-expose-the-write-token = pkgs.testers.nixosTest {
     name = "victoria-collector-alloy-ui-hides-token";

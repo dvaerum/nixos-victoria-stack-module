@@ -101,7 +101,8 @@ TLS 1.3; older devices need `-syslog.tlsMinVersion=TLS12` in `logs.extraFlags`
 VictoriaLogs rereads the files itself, but the unit only sees a copy, so replacing
 a file must restart it: path units watch both files and trigger a `try-restart
 --no-block` helper, the same as vmauth's. A secrets manager that swaps a symlinked
-directory does not trigger the watch and must restart the unit itself.
+directory does not trigger the path unit; the helper's timer notices the changed
+content within a minute (docs/decisions/0038).
 
 ## Firewall and reads
 

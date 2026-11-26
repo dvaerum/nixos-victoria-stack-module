@@ -3420,6 +3420,25 @@ in
     '';
   };
 
+  # The restart helper compares each file with the unit's credential copy.
+  secret-restart-helper-compares-the-configured-secret-files =
+    testLib.mkSecretSpecCheck "vmauth-restart-spec"
+      (evalWith {
+        services.victoriaStack = {
+          metrics.enable = true;
+          vmauth = {
+            adminPasswordFile = "/run/s/admin";
+            readTokensFile = "/run/s/read";
+            writeTokensFile = "/run/s/write";
+          };
+        };
+      }).config.systemd.services.vmauth-secret-restart.serviceConfig
+      [
+        "vmauth.service admin-password /run/s/admin"
+        "vmauth.service read-tokens /run/s/read"
+        "vmauth.service write-tokens /run/s/write"
+      ];
+
   secret-watchers-cover-exactly-the-configured-secret-files =
     pkgs.runCommand "vmauth-secret-watchers" { }
       (

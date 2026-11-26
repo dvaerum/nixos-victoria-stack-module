@@ -11,9 +11,11 @@ let
   listen = import ./listen.nix { inherit lib; };
   inherit (import ./exec-escape.nix { inherit lib; }) escapeEnvironment;
   restartBackoff = import ../restart-backoff.nix;
+  secretRestart = import ../secret-restart.nix { inherit lib pkgs config; };
 
   # LoadCredential= and PathChanged= expand systemd specifiers, so a `%` in the
-  # path is doubled. A `:` needs nothing: only the first one splits ID:PATH.
+  # path is doubled there (not in the helper's spec file). A `:` needs nothing:
+  # only the first one splits ID:PATH.
   readTokenPath = escapeEnvironment cfg.readTokenFile;
 
   # Datasources talk to vmauth's read tier, never to a backend: Grafana's
@@ -35,7 +37,7 @@ let
   mainToken = {
     credential = "grafana-read-token";
     headerFile = "/run/grafana/vmauth-authorization";
-    path = readTokenPath;
+    path = cfg.readTokenFile;
   };
   tenantOrgs = lib.filterAttrs (
     _: t: t.grafanaOrgId != null && t.readTokenFile != null
@@ -43,10 +45,35 @@ let
   tenantToken = name: {
     credential = "grafana-tenant-${name}";
     headerFile = "/run/grafana/vmauth-authorization-${name}";
-    path = escapeEnvironment tenantOrgs.${name}.readTokenFile;
+    path = tenantOrgs.${name}.readTokenFile;
   };
   tenantTokens = map tenantToken (lib.attrNames tenantOrgs);
   allTokens = lib.optional (cfg.readTokenFile != null) mainToken ++ tenantTokens;
+
+  secretUnitName = "grafana-secret-restart";
+  secretUnits = secretRestart.mkUnits {
+    enable = allTokens != [ ];
+    name = secretUnitName;
+    description = "Restart Grafana after its vmauth read token changed";
+    credentials = map (t: {
+      unit = "grafana.service";
+      id = t.credential;
+      inherit (t) path;
+    }) allTokens;
+    pathUnits =
+      lib.optionalAttrs (cfg.readTokenFile != null) {
+        grafana-read-token-watch = {
+          description = "Watch Grafana's vmauth read token file for replacement";
+          files = readTokenPath;
+        };
+      }
+      // lib.optionalAttrs (tenantTokens != [ ]) {
+        grafana-tenant-token-watch = {
+          description = "Watch the tenants' Grafana read token files for replacement";
+          files = map (t: escapeEnvironment t.path) tenantTokens;
+        };
+      };
+  };
 
   buildAuthHeader = pkgs.writeShellApplication {
     name = "grafana-vmauth-auth-header";
@@ -169,7 +196,7 @@ in
 
     systemd.services.grafana.serviceConfig = lib.mkMerge [
       (lib.mkIf (allTokens != [ ]) {
-        LoadCredential = map (t: "${t.credential}:${t.path}") allTokens;
+        LoadCredential = map (t: "${t.credential}:${escapeEnvironment t.path}") allTokens;
         ExecStartPre = [ (lib.getExe buildAuthHeader) ];
       })
       # A Grafana killed inside its start-up leaves a row in its own database
@@ -184,34 +211,11 @@ in
       }
     ];
 
-    # try-restart: a rotation while Grafana is stopped must not start it.
-    # --no-block: the path unit only re-arms once this helper finishes, so waiting
-    # for Grafana to come back would lose a token replaced in the meantime.
-    systemd.services.grafana-secret-restart = lib.mkIf (allTokens != [ ]) {
-      description = "Restart Grafana after its vmauth read token changed";
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${config.systemd.package}/bin/systemctl try-restart --no-block grafana.service";
-        CapabilityBoundingSet = "";
-      };
-    };
-    systemd.paths.grafana-read-token-watch = lib.mkIf (cfg.readTokenFile != null) {
-      description = "Watch Grafana's vmauth read token file for replacement";
-      wantedBy = [ "multi-user.target" ];
-      pathConfig = {
-        PathChanged = readTokenPath;
-        Unit = "grafana-secret-restart.service";
-      };
-    };
-
-    systemd.paths.grafana-tenant-token-watch = lib.mkIf (tenantTokens != [ ]) {
-      description = "Watch the tenants' Grafana read token files for replacement";
-      wantedBy = [ "multi-user.target" ];
-      pathConfig = {
-        PathChanged = map (t: t.path) tenantTokens;
-        Unit = "grafana-secret-restart.service";
-      };
-    };
+    # try-restart: a rotation while Grafana is stopped must not start it
+    # (docs/decisions/0038).
+    systemd.services.${secretUnitName} = secretUnits.service;
+    systemd.timers.${secretUnitName} = secretUnits.timer;
+    systemd.paths = secretUnits.paths;
 
     services.grafana.provision.datasources.settings = {
       apiVersion = 1;

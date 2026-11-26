@@ -26,6 +26,7 @@ let
   inherit (import ./exec-escape.nix { inherit lib; }) escape escapeEnvironment;
   listen = import ./listen.nix { inherit lib; };
   restartBackoff = import ../restart-backoff.nix;
+  secretRestart = import ../secret-restart.nix { inherit lib pkgs config; };
   readiness = import ./readiness.nix { inherit lib pkgs; };
 
   # One value for the readiness probe and, a minute above it, TimeoutStartSec.
@@ -67,6 +68,24 @@ let
         null;
     backend-tls-cert = cfg.backendTls.certFile;
     backend-tls-key = cfg.backendTls.keyFile;
+  };
+
+  secretUnitName = "vmauth-secret-restart";
+  secretUnits = secretRestart.mkUnits {
+    enable = watchedSecrets != { };
+    name = secretUnitName;
+    description = "Restart vmauth after one of its secret files changed";
+    credentials = lib.mapAttrsToList (id: path: {
+      unit = "vmauth.service";
+      inherit id path;
+    }) watchedSecrets;
+    pathUnits = lib.mapAttrs' (
+      id: path:
+      lib.nameValuePair "vmauth-secret-watch-${id}" {
+        description = "Watch vmauth's ${id} file for replacement";
+        files = escapeEnvironment path;
+      }
+    ) watchedSecrets;
   };
 
   # Every listener in positional order: the -tls/-tlsCertFile/-tlsKeyFile
@@ -739,28 +758,9 @@ in
 
     # try-restart: a rotation while vmauth is stopped must not start it. A bad
     # file written mid-rotation restarts vmauth into the render script's error,
-    # i.e. it fails closed. --no-block: the path unit only re-arms once this
-    # helper finishes, so waiting for vmauth to come back would lose a file
-    # replaced in the meantime.
-    systemd.services.vmauth-secret-restart = lib.mkIf (watchedSecrets != { }) {
-      description = "Restart vmauth after one of its secret files changed";
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${config.systemd.package}/bin/systemctl try-restart --no-block vmauth.service";
-        CapabilityBoundingSet = "";
-      };
-    };
-
-    systemd.paths = lib.mapAttrs' (
-      name: path:
-      lib.nameValuePair "vmauth-secret-watch-${name}" {
-        description = "Watch vmauth's ${name} file for replacement";
-        wantedBy = [ "multi-user.target" ];
-        pathConfig = {
-          PathChanged = escapeEnvironment path;
-          Unit = "vmauth-secret-restart.service";
-        };
-      }
-    ) watchedSecrets;
+    # i.e. it fails closed. docs/decisions/0038 for how a rotation is noticed.
+    systemd.services.${secretUnitName} = secretUnits.service;
+    systemd.timers.${secretUnitName} = secretUnits.timer;
+    systemd.paths = secretUnits.paths;
   };
 }

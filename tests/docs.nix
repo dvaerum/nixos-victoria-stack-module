@@ -44,14 +44,16 @@ let
   tenantBlocks = lib.filter (lib.hasInfix "tenant") (readmeBlocks ++ runbookFenced "nix");
   tenantYamlBlocks = lib.filter (lib.hasInfix "tenant") (readmeFenced "yaml" ++ runbookFenced "yaml");
 
+  # The modules are named inside the whole source tree, not copied one by one:
+  # they import their siblings (`../secret-restart.nix`).
   evalBlock =
     block:
     let
       file = builtins.toFile "readme-snippet.nix" ''
         let
           victoria-stack-module.nixosModules = {
-            victoriaStack = ${nixosModule.nixosModules.victoriaStack};
-            victoriaCollector = ${nixosModule.nixosModules.victoriaCollector};
+            victoriaStack = ${nixosModule}/nixosModule/victoriaStack;
+            victoriaCollector = ${nixosModule}/nixosModule/victoriaCollector;
           };
         in
         ${builtins.replaceStrings

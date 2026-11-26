@@ -43,8 +43,9 @@ both without polling (details in the unit definitions):
   `switch` that changes the helper's unit file (`restartIfChanged = false`).
 - `PathChanged=` runs `try-restart --no-block` (a stopped unit stays stopped; the
   path unit only re-arms once its helper ends, so waiting would lose a file
-  replaced meanwhile). A live swap is not possible with `LoadCredential=`; the
-  restart is the accepted cost, and unsent data waits in the disk queue. When
+  replaced meanwhile). `PathChanged=` reliably sees only an in-place edit; a timer runs
+  the same helper to catch a symlink swap (docs/decisions/0038). A live swap is
+  not possible with `LoadCredential=`; the restart is the accepted cost, and unsent data waits in the disk queue. When
   the uploader's render oneshot is `failed` (a file that was unusable at first
   start leaves the uploader inactive, "dependency failed", with no `Restart=`),
   the same helper also runs `start --no-block` on the uploader. A deliberate

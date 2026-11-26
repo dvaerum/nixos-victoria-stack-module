@@ -547,9 +547,21 @@ let
         -subj "/CN=${cn}" -addext "subjectAltName=${san}" \
         -keyout $out/key.pem -out $out/cert.pem
     '';
+
+  # What the secret-restart helper compares (docs/decisions/0038): the spec file
+  # its first ExecStart names holds one "<unit> <credential id> <source path>"
+  # line per credential.
+  mkSecretSpecCheck =
+    name: serviceConfig: expected:
+    pkgs.runCommand name { } ''
+      diff ${pkgs.writeText "${name}-expected" (lib.concatMapStrings (l: l + "\n") expected)} \
+        ${lib.last (lib.splitString " " (lib.head (lib.toList serviceConfig.ExecStart)))}
+      touch $out
+    '';
 in
 {
   inherit
+    mkSecretSpecCheck
     waitActivePython
     brokenUnitFailureSeconds
     testStartupTimeouts
