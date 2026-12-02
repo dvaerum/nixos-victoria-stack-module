@@ -59,8 +59,11 @@ in
           "values ('oss-ac-basic-role-seeder', 0, strftime('%s','now'))\""
       )
       machine.succeed("systemctl start --no-block grafana.service")
+      # The planted row was hit: Grafana before 13.3.2 fails the start with the
+      # first message, from 13.3.2 on its seeder waits for the lock (second one).
       machine.wait_until_succeeds(
-          "journalctl -u grafana.service --no-pager | grep -F 'there is already a lock for this actionName'",
+          "journalctl -u grafana.service --no-pager | grep -E "
+          "'there is already a lock for this actionName|another instance has the lock, waiting for it to be released'",
           timeout=60,
       )
 

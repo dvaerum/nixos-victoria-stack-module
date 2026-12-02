@@ -130,3 +130,10 @@ start-up (a deploy that stops it mid-start) leaves a row in its own database
 limit are spent in under a second and the unit stays failed (`start-limit-hit`)
 until `reset-failed`; with the backoff the 6th start, about 2 minutes later,
 succeeds without anyone touching it (`tests/grafana-recovery.nix`).
+
+Grafana 13.3.2 and later no longer fail on that row: the seeder logs "another
+instance has the lock, waiting for it to be released" and polls until the row
+expires, so the unit does not fail in the first place. The test accepts either
+message as proof that the planted row was hit and asserts the same end state,
+a healthy Grafana without `reset-failed`; the backoff itself is only exercised
+by the older Grafana.
