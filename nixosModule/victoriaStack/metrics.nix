@@ -5,7 +5,7 @@ import ./storage-common.nix {
   name = "metrics";
   unitName = "victoriametrics";
   binaryName = "vmstorage";
-  packageFor = pkgs: pkgs.callPackage ../../packages/victoriametrics-cluster/package.nix { };
+  packageFor = { ownPackages, ... }: ownPackages.victoriametrics-cluster;
   defaultDataDir = /var/lib/victoriametrics;
   description = "VictoriaMetrics cluster storage";
   renderUnit = false;

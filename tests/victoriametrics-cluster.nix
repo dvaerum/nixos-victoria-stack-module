@@ -1,7 +1,7 @@
 { pkgs, nixosModule }:
 
 let
-  cluster = pkgs.callPackage ../packages/victoriametrics-cluster/package.nix { };
+  cluster = nixosModule.packages.${pkgs.stdenv.hostPlatform.system}.victoriametrics-cluster;
 in
 {
   cluster-binaries-build-and-report-their-version =

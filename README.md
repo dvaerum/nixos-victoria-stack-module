@@ -71,6 +71,14 @@ code in the module itself):
 }
 ```
 
+The MCP servers and the VictoriaMetrics cluster binaries are not in nixpkgs, so the
+module builds them. Through the flake they are built with the module's own
+`nixpkgs-packages` input, so your `nixpkgs` can be any recent release, stable
+included, whatever Go version upstream now asks for; `inputs.<module>.inputs.nixpkgs.follows`
+is fine, but do not make `nixpkgs-packages` follow anything. A plain import builds them with your `pkgs` and needs a
+Go new enough for the pinned versions. Each `package` option can still be overridden
+([docs/decisions/0040](./docs/decisions/0040-module-owned-package-toolchain.md)).
+
 ### Just the fleet collector agent
 
 `services.victoriaCollector` is the agent side -- it runs on every host that

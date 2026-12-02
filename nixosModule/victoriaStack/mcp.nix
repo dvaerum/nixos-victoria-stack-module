@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  victoriaStackOwnPackages ? import ../../packages,
   ...
 }:
 
@@ -29,7 +30,7 @@ let
       serviceCfg, # topCfg.<name>
       envPrefix, # "VM" | "VL" | "VT"
       instanceType ? null, # only VM_INSTANCE_TYPE needs a value; VL/VT don't use this env var at all
-      packagePath, # directory name under ../../packages
+      packagePath, # attribute name in packages/default.nix
       binaryName,
       backendUnit, # "vmselect.service" | "victorialogs.service" | "victoriatraces.service"
       vmauthPrefix, # read-tier path prefix: "metrics" | "logs" | "traces"
@@ -146,7 +147,7 @@ let
         };
 
         services.victoriaStack.${name}.mcp.package = lib.mkDefault (
-          pkgs.callPackage (./../../packages + "/${packagePath}/package.nix") { }
+          (victoriaStackOwnPackages pkgs).${packagePath}
         );
       };
     };

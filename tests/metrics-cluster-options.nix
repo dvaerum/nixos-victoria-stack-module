@@ -378,8 +378,8 @@ in
       "no metrics.clusterPackage option" = !(m ? clusterPackage);
       "metrics.package is the cluster package" = c.metrics.package.pname == "victoriametrics-cluster";
       "metrics.package is exactly the flake's package" =
-        c.metrics.package.outPath == (pkgs.callPackage ../packages/victoriametrics-cluster/package.nix { })
-        .outPath;
+        c.metrics.package.outPath
+        == (nixosModule.packages.${pkgs.stdenv.hostPlatform.system}.victoriametrics-cluster).outPath;
       "vmauth.package is the same derivation as metrics.package" =
         c.vmauth.package.outPath == c.metrics.package.outPath;
     };

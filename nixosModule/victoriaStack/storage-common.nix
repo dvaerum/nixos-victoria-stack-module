@@ -5,7 +5,7 @@
   name, # "metrics" | "logs" | "traces" -- the services.victoriaStack.<name> option subtree
   unitName, # systemd unit + static user/group name, e.g. "victoriametrics"
   binaryName, # binary under ${package}/bin, e.g. "victoria-logs"
-  packageFor, # pkgs -> <name>.package's default, e.g. pkgs: pkgs.victorialogs
+  packageFor, # { pkgs, ownPackages } -> <name>.package's default, e.g. { pkgs, ... }: pkgs.victorialogs
   defaultDataDir,
   description,
   # The snapshot API differs per binary (confirmed by probing each):
@@ -26,6 +26,7 @@
   config,
   lib,
   pkgs,
+  victoriaStackOwnPackages ? import ../../packages,
   ...
 }:
 
@@ -125,7 +126,10 @@ in
         # One attrset, not two dotted paths: Nix rejects two definitions
         # of the same dynamic attribute prefix in one set.
         services.victoriaStack.${name} = {
-          package = lib.mkDefault (packageFor pkgs);
+          package = lib.mkDefault (packageFor {
+            inherit pkgs;
+            ownPackages = victoriaStackOwnPackages pkgs;
+          });
           # docs/decisions/0019's structural seam -- consumers (vmauth, Grafana,
           # the MCP servers, the self-monitoring push) read this, never
           # cfg.listenAddress directly.

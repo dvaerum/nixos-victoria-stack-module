@@ -4,7 +4,7 @@ import ./storage-common.nix {
   name = "logs";
   unitName = "victorialogs";
   binaryName = "victoria-logs";
-  packageFor = pkgs: pkgs.victorialogs;
+  packageFor = { pkgs, ... }: pkgs.victorialogs;
   snapshotCreatePath = "/internal/partition/snapshot/create";
   defaultDataDir = /var/lib/victorialogs;
   description = "VictoriaLogs log storage";

@@ -47,3 +47,5 @@ which 1.136.0 rejects at start and which is accepted from 1.138.0. A
 `vmauth.package` with a version below it triggers a warning; a package with no
 version is not checked. Cluster and vmauth versions one release apart passed the
 module's vmauth tests in both directions.
+
+Update: the cluster package, like the MCP packages, is built with the module flake's own nixpkgs, not the consumer's ([0040](./0040-module-owned-package-toolchain.md)).

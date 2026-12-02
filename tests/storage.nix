@@ -9,7 +9,7 @@ let
   inherit (testLib) mkWarningFiresCheck mkNoWarningsCheck evalWith;
 
   # The metrics database's package (docs/decisions/0033).
-  clusterPackage = pkgs.callPackage ../packages/victoriametrics-cluster/package.nix { };
+  clusterPackage = nixosModule.packages.${pkgs.stdenv.hostPlatform.system}.victoriametrics-cluster;
 
   # Option types vs the real binaries' grammars. retentionPeriod and
   # retentionMaxDiskSpaceUsageBytes must not be plain strings: "30days" would

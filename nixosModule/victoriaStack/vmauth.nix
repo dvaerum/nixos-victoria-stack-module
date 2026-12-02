@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  victoriaStackOwnPackages ? import ../../packages,
   ...
 }:
 
@@ -520,7 +521,7 @@ in
     # The cluster package builds vmauth from the same tag as vminsert/vmselect/
     # vmstorage, so the two cannot skew (docs/decisions/0007, 0033).
     services.victoriaStack.vmauth.package = lib.mkDefault (
-      pkgs.callPackage ../../packages/victoriametrics-cluster/package.nix { }
+      (victoriaStackOwnPackages pkgs).victoriametrics-cluster
     );
     services.victoriaStack.vmauth.openIngestPaths = lib.mkDefault autoOpenIngestPaths;
 

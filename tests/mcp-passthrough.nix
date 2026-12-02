@@ -1,8 +1,8 @@
-{ pkgs, ... }:
+{ pkgs, nixosModule }:
 
 let
-  mcp-victoriatraces = pkgs.callPackage ../packages/mcp-victoriatraces/package.nix { };
-  mcp-victoriametrics = pkgs.callPackage ../packages/mcp-victoriametrics/package.nix { };
+  mcp-victoriatraces = nixosModule.packages.${pkgs.stdenv.hostPlatform.system}.mcp-victoriatraces;
+  mcp-victoriametrics = nixosModule.packages.${pkgs.stdenv.hostPlatform.system}.mcp-victoriametrics;
 in
 {
   # mcp-victoriatraces must forward the headers listed in MCP_PASSTHROUGH_HEADERS

@@ -1545,7 +1545,7 @@ in
   # the default does not depend on which backends are enabled.
   package-default-is-the-cluster-package = pkgs.runCommand "vmauth-package-default" { } (
     let
-      clusterPackage = pkgs.callPackage ../packages/victoriametrics-cluster/package.nix { };
+      clusterPackage = nixosModule.packages.${pkgs.stdenv.hostPlatform.system}.victoriametrics-cluster;
       evaluated = evalWith { services.victoriaStack.logs.enable = true; };
       execStart = evaluated.config.systemd.services.vmauth.serviceConfig.ExecStart;
     in
