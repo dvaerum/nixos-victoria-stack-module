@@ -139,6 +139,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
+      failed_packages: ${{ steps.mcp.outputs.failed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -157,11 +158,21 @@ jobs:
       - name: Install nix-update
         run: nix profile add nixpkgs#nix-update
 
+      # A failure here is usually a local patch that no longer applies to the new
+      # release; every package is tried and the failed ones are named in the
+      # report-failure issue.
       - name: Bump each MCP package to its latest release
+        id: mcp
         run: |
+          failed=""
           for pkg in mcp-victoriametrics mcp-victorialogs mcp-victoriatraces; do
-            nix-update --flake "$pkg" --build
+            nix-update --flake "$pkg" --build || failed="$failed $pkg"
           done
+          if [ -n "$failed" ]; then
+            echo "failed=${failed# }" >> "$GITHUB_OUTPUT"
+            echo "::error::nix-update --build failed for:$failed"
+            exit 1
+          fi
 
       # The -cluster tags are not GitHub releases, but they are in releases.atom,
       # which nix-update reads; the regex keeps LTS patch tags and pmm-* entries
@@ -256,4 +267,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          FAILED_PACKAGES: ${{ needs.bump-packages.outputs.failed_packages }}
         run: .github/scripts/report-failure.sh

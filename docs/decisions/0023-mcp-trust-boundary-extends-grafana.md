@@ -23,8 +23,7 @@ crash-loop.
 ## MCP servers call vmauth's read tier
 
 The MCP servers do not call their backend. Each runs with
-`MCP_PASSTHROUGH_HEADERS=Authorization` (the traces binary carries
-`packages/mcp-victoriatraces/passthrough.patch` for it) and an entrypoint of
+`MCP_PASSTHROUGH_HEADERS=Authorization` and an entrypoint of
 `http://<vmauth data listener>/metrics`, `/logs` or `/traces`, so every tool call
 reaches vmauth's read tier carrying the CALLER's own token (vmauth's
 `/mcp/*` routes keep that header; every other module-built route strips it).

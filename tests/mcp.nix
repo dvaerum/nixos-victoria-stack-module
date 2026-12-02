@@ -794,15 +794,10 @@ in
         new = recorded()[len(before):]
         assert all(l.split(" | ")[0].startswith("GET /select/jaeger/api/services/") for l in new) and len(new) <= 1, \
             f"an absolute-URL service name must stay on the same backend, got {new!r}"
-        # The traces MCP does not validate `tenant` (logs does): it goes out as a
-        # header, never into the path, and vmauth's stamped tenant is what bounds it.
-        before = recorded()
-        _, _, sid = open_session(recorder, "traces", ADMIN)
-        call(recorder, "traces", ADMIN, sid, "services", {"tenant": "0:0/../../flags"})
-        new = recorded()[len(before):]
-        assert [l.split(" | ")[0] for l in new] == ["GET /select/jaeger/api/services HTTP/1.1"], new
-        # A CRLF tenant is refused before any request leaves.
-        hostile("traces", "services", {"tenant": "0\r\nX-Injected: 1"}, "")
+        # The traces tenant must parse as AccountID:ProjectID numbers, as on logs, so a
+        # hostile one is refused before any request leaves.
+        for tenant in ("0:0/../../flags", "0\r\nX-Injected: 1"):
+            hostile("traces", "services", {"tenant": tenant}, "failed to get tenant")
 
         assert not any(" /flags HTTP" in l or "X-Injected=None" not in l for l in recorded()), recorded()
       '';

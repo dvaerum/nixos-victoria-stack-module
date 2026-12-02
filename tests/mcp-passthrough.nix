@@ -5,9 +5,8 @@ let
   mcp-victoriametrics = pkgs.callPackage ../packages/mcp-victoriametrics/package.nix { };
 in
 {
-  # mcp-victoriatraces needs passthrough.patch to forward the headers listed in
-  # MCP_PASSTHROUGH_HEADERS (the module sets Authorization); this runs the real
-  # binary.
+  # mcp-victoriatraces must forward the headers listed in MCP_PASSTHROUGH_HEADERS
+  # (the module sets Authorization); this runs the real binary.
   mcp-victoriatraces-forwards-listed-client-headers =
     pkgs.runCommand "mcp-victoriatraces-forwards-listed-client-headers"
       {

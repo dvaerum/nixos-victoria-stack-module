@@ -6,13 +6,13 @@
 
 buildGoModule (finalAttrs: {
   pname = "mcp-victorialogs";
-  version = "1.9.0";
+  version = "1.11.0";
 
   src = fetchFromGitHub {
     owner = "VictoriaMetrics";
     repo = "mcp-victorialogs";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-esfd6Eg1j2BCgee1T5tiIdSPWVEBqhI4UGDKRFYyn3s=";
+    hash = "sha256-F61g7Br7sR8b9Bbi/ZBbBE3ZfeogXyY5lxpa/0ayHFI=";
   };
 
   vendorHash = null;

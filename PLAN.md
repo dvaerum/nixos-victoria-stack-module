@@ -881,9 +881,8 @@ token, so vmauth stays the single authority.
   that needs a path outside the read tier's allow-list gets vmauth's 400
   whatever the tool list says; `..` runs that leave the allow-list never reach
   the backend. `<svc>.mcp.enable` requires `vmauth.enable`.
-- The traces MCP 1.5.0 had no passthrough, so `packages/mcp-victoriatraces`
-  carries a small patch that gives it the same `MCP_PASSTHROUGH_HEADERS` as
-  the metrics and logs servers; drop it once upstream has it.
+- The traces MCP takes the same `MCP_PASSTHROUGH_HEADERS` as the metrics and
+  logs servers (unpatched since 1.6.0).
 - `mcp.enabledTools` is gone; the default-disabled tools (`flags` on logs;
   `active_queries`, `top_queries`, `tsdb_status` and upstream's own list on
   metrics) stay hidden, and `disabledTools` still adds to them.
@@ -988,8 +987,7 @@ After stage 3 (follow-ups; the decisions are in the ADRs named here):
   `auto_assign_org = false` was measured worse). Limits: docs/runbooks/grafana-tenant-org.md.
 - MCP: the metrics tools that always get vmauth's 400 are hidden by default (ADR 0023);
   all three MCP servers take the same optional `tenant` argument (`mcp-victoriametrics`
-  carries `tenant.patch`, `mcp-victoriatraces` carries `passthrough.patch`; both are
-  prepared as upstream branches, not yet published).
+  carries `tenant.patch`, not yet published upstream).
 - Syslog: `logs.syslog.listeners` is a named set of listeners with their own tenant;
   the `udp`/`tcp`/`tls` slots are sugar over it (ADR 0036).
 - Tests: `nix run .#gate -- --all` evaluates in parallel and builds the boot tests

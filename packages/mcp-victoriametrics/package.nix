@@ -6,13 +6,13 @@
 
 buildGoModule (finalAttrs: {
   pname = "mcp-victoriametrics";
-  version = "1.20.2";
+  version = "1.22.0";
 
   src = fetchFromGitHub {
     owner = "VictoriaMetrics";
     repo = "mcp-victoriametrics";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-7kN7qwsvTL0scfBxMO/nrvikiysUxPY8nSFkhJsgGDM=";
+    hash = "sha256-WgeyoM9ZSgEiU+78ObCFEzDyg2jVnbqqa4SuaICK2Iw=";
   };
 
   # Adds the optional `tenant` tool argument (sent as AccountID/ProjectID) that mcp-victorialogs and

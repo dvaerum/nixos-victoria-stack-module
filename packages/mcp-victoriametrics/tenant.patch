@@ -1,4 +1,4 @@
-From fdacfec850c21b55d16007b8340f4165f799bac3 Mon Sep 17 00:00:00 2001
+From ad27a4c28dc246bc2ee5bdc0fdf5b959939dfe7f Mon Sep 17 00:00:00 2001
 From: Contributor <contributor@example.com>
 Date: Thu, 15 Oct 2026 14:19:03 +0200
 Subject: [PATCH] tools: add optional tenant argument for single-node instances
@@ -42,15 +42,15 @@ Cluster and cloud modes keep their path-based tenant argument.
  cmd/mcp-victoriametrics/tools/tenant_test.go  | 310 ++++++++++++++++++
  cmd/mcp-victoriametrics/tools/top_queries.go  |   1 +
  cmd/mcp-victoriametrics/tools/tsdb_status.go  |   1 +
- cmd/mcp-victoriametrics/tools/utils.go        |  57 ++++
- 22 files changed, 407 insertions(+), 5 deletions(-)
+ cmd/mcp-victoriametrics/tools/utils.go        |  55 ++++
+ 22 files changed, 405 insertions(+), 5 deletions(-)
  create mode 100644 cmd/mcp-victoriametrics/tools/tenant_test.go
 
 diff --git a/README.md b/README.md
-index 15b6f2b..5a5e273 100644
+index 1a3cf3a..29ad9d5 100644
 --- a/README.md
 +++ b/README.md
-@@ -644,6 +644,14 @@ This is the main source of resource usage. To reduce it, add `documentation` to
+@@ -832,6 +832,14 @@ This is the main source of resource usage. To reduce it, add `documentation` to
  
  You can use `MCP_PASSTHROUGH_HEADERS` parameter in the MCP Server together with [Header-based routing in vmauth](https://docs.victoriametrics.com/victoriametrics/vmauth/#routing-by-header) to route MCP calls between instances based on HTTP header values from your MCP client config.  
  
@@ -66,11 +66,11 @@ index 15b6f2b..5a5e273 100644
  
  - [x] Support "Prettify query" tool (done in [`v0.0.5`](https://github.com/VictoriaMetrics/mcp-victoriametrics/releases/tag/v0.0.5))
 diff --git a/cmd/mcp-victoriametrics/tools/active_queries.go b/cmd/mcp-victoriametrics/tools/active_queries.go
-index 6fe0752..1e1c7e0 100644
+index 37b13ac..8b40e6e 100644
 --- a/cmd/mcp-victoriametrics/tools/active_queries.go
 +++ b/cmd/mcp-victoriametrics/tools/active_queries.go
-@@ -44,6 +44,7 @@ This information is obtained from the "/api/v1/status/active_queries" HTTP endpo
- 			),
+@@ -39,6 +39,7 @@ This information is obtained from the "/api/v1/status/active_queries" HTTP endpo
+ 			withTenantParam("Name of the tenant for which the active queries will be displayed"),
  		)
  	}
 +	options = withTenantHeaderOption(c, options)
@@ -78,11 +78,11 @@ index 6fe0752..1e1c7e0 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/alerts.go b/cmd/mcp-victoriametrics/tools/alerts.go
-index 30cb484..b1e04cf 100644
+index ea9e427..d86d877 100644
 --- a/cmd/mcp-victoriametrics/tools/alerts.go
 +++ b/cmd/mcp-victoriametrics/tools/alerts.go
-@@ -71,6 +71,7 @@ func toolAlerts(c *config.Config) mcp.Tool {
- 			mcp.DefaultNumber(0),
+@@ -68,6 +68,7 @@ func toolAlerts(c *config.Config) mcp.Tool {
+ 			mcp.Min(0),
  		),
  	)
 +	options = withTenantHeaderOption(c, options)
@@ -90,7 +90,7 @@ index 30cb484..b1e04cf 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/downsampling_filters_debug.go b/cmd/mcp-victoriametrics/tools/downsampling_filters_debug.go
-index 3a377eb..bb256d2 100644
+index b567470..135c652 100644
 --- a/cmd/mcp-victoriametrics/tools/downsampling_filters_debug.go
 +++ b/cmd/mcp-victoriametrics/tools/downsampling_filters_debug.go
 @@ -48,6 +48,7 @@ This tool use "/downsampling-filters-debug" API endpoint of VictoriaMetrics API.
@@ -102,7 +102,7 @@ index 3a377eb..bb256d2 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/explain_query.go b/cmd/mcp-victoriametrics/tools/explain_query.go
-index 97f328d..b647839 100644
+index 043de2e..990baee 100644
 --- a/cmd/mcp-victoriametrics/tools/explain_query.go
 +++ b/cmd/mcp-victoriametrics/tools/explain_query.go
 @@ -21,8 +21,8 @@ import (
@@ -143,7 +143,7 @@ index 97f328d..b647839 100644
  	info, err := getQueryInfo(ctx, cfg, tcr, query)
  	if err != nil {
  		return mcp.NewToolResultError(fmt.Sprintf("error explaining query: %s", err)), nil
-@@ -67,7 +76,7 @@ func RegisterToolExplainQuery(s *server.MCPServer, c *config.Config) {
+@@ -67,7 +76,7 @@ func registerToolExplainQuery(s *server.MCPServer, c *config.Config) {
  	if err := initMetricsInfo(); err != nil {
  		panic(fmt.Sprintf("error initializing metrics info: %s", err))
  	}
@@ -153,10 +153,10 @@ index 97f328d..b647839 100644
  	})
  }
 diff --git a/cmd/mcp-victoriametrics/tools/export.go b/cmd/mcp-victoriametrics/tools/export.go
-index 36ea532..347e93c 100644
+index 0551d04..5e3ebfe 100644
 --- a/cmd/mcp-victoriametrics/tools/export.go
 +++ b/cmd/mcp-victoriametrics/tools/export.go
-@@ -72,6 +72,7 @@ func toolExport(c *config.Config) mcp.Tool {
+@@ -67,6 +67,7 @@ func toolExport(c *config.Config) mcp.Tool {
  		),
  	)
  
@@ -165,10 +165,10 @@ index 36ea532..347e93c 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/labels.go b/cmd/mcp-victoriametrics/tools/labels.go
-index 6cd2ba0..31593a5 100644
+index 92b72de..4974944 100644
 --- a/cmd/mcp-victoriametrics/tools/labels.go
 +++ b/cmd/mcp-victoriametrics/tools/labels.go
-@@ -70,6 +70,7 @@ func toolLabels(c *config.Config) mcp.Tool {
+@@ -65,6 +65,7 @@ func toolLabels(c *config.Config) mcp.Tool {
  			mcp.Min(0),
  		),
  	)
@@ -177,10 +177,10 @@ index 6cd2ba0..31593a5 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/labelvalues.go b/cmd/mcp-victoriametrics/tools/labelvalues.go
-index e5e8386..c8972b9 100644
+index 6a32884..991583f 100644
 --- a/cmd/mcp-victoriametrics/tools/labelvalues.go
 +++ b/cmd/mcp-victoriametrics/tools/labelvalues.go
-@@ -76,6 +76,7 @@ func toolLabelsValues(c *config.Config) mcp.Tool {
+@@ -71,6 +71,7 @@ func toolLabelsValues(c *config.Config) mcp.Tool {
  			mcp.Min(0),
  		),
  	)
@@ -189,7 +189,7 @@ index e5e8386..c8972b9 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/metric_relabel_debug.go b/cmd/mcp-victoriametrics/tools/metric_relabel_debug.go
-index ccba46e..663b689 100644
+index a1a43f2..6fa58df 100644
 --- a/cmd/mcp-victoriametrics/tools/metric_relabel_debug.go
 +++ b/cmd/mcp-victoriametrics/tools/metric_relabel_debug.go
 @@ -48,6 +48,7 @@ The tool use "/metric-relabel-debug" endpoint of the VictoriaMetrics API. `),
@@ -201,10 +201,10 @@ index ccba46e..663b689 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/metrics.go b/cmd/mcp-victoriametrics/tools/metrics.go
-index b682601..4bd68f9 100644
+index 288c3eb..617b0b2 100644
 --- a/cmd/mcp-victoriametrics/tools/metrics.go
 +++ b/cmd/mcp-victoriametrics/tools/metrics.go
-@@ -69,6 +69,7 @@ func toolMetrics(c *config.Config) mcp.Tool {
+@@ -64,6 +64,7 @@ func toolMetrics(c *config.Config) mcp.Tool {
  			mcp.Min(0),
  		),
  	)
@@ -213,10 +213,10 @@ index b682601..4bd68f9 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/metrics_metadata.go b/cmd/mcp-victoriametrics/tools/metrics_metadata.go
-index 1f5e328..e9cf976 100644
+index 299f2ae..bc43a22 100644
 --- a/cmd/mcp-victoriametrics/tools/metrics_metadata.go
 +++ b/cmd/mcp-victoriametrics/tools/metrics_metadata.go
-@@ -75,6 +75,7 @@ func toolMetricsMetadata(c *config.Config) mcp.Tool {
+@@ -70,6 +70,7 @@ func toolMetricsMetadata(c *config.Config) mcp.Tool {
  			mcp.Min(0),
  		),
  	)
@@ -225,10 +225,10 @@ index 1f5e328..e9cf976 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/metricstats.go b/cmd/mcp-victoriametrics/tools/metricstats.go
-index 6584c9f..f943ce1 100644
+index d8492eb..f03981c 100644
 --- a/cmd/mcp-victoriametrics/tools/metricstats.go
 +++ b/cmd/mcp-victoriametrics/tools/metricstats.go
-@@ -61,6 +61,7 @@ func toolMetricStats(c *config.Config) mcp.Tool {
+@@ -56,6 +56,7 @@ func toolMetricStats(c *config.Config) mcp.Tool {
  			mcp.Description("less than or equal, is an integer threshold for filtering metric names by their usage count in queries. For example, with ?le=1 API returns metric names that were queried <=1 times."),
  		),
  	)
@@ -237,10 +237,10 @@ index 6584c9f..f943ce1 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/prettify_query.go b/cmd/mcp-victoriametrics/tools/prettify_query.go
-index a92931e..9b1b3b1 100644
+index 8bd565d..f152172 100644
 --- a/cmd/mcp-victoriametrics/tools/prettify_query.go
 +++ b/cmd/mcp-victoriametrics/tools/prettify_query.go
-@@ -52,6 +52,7 @@ func toolPrettifyQuery(c *config.Config) mcp.Tool {
+@@ -47,6 +47,7 @@ func toolPrettifyQuery(c *config.Config) mcp.Tool {
  			mcp.Description(`MetricsQL or PromQL expression for prettification. This is the query that will be formatted.`),
  		),
  	)
@@ -249,10 +249,10 @@ index a92931e..9b1b3b1 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/query.go b/cmd/mcp-victoriametrics/tools/query.go
-index 1d5c31e..70f475c 100644
+index ecdd6a3..01ee814 100644
 --- a/cmd/mcp-victoriametrics/tools/query.go
 +++ b/cmd/mcp-victoriametrics/tools/query.go
-@@ -76,6 +76,7 @@ func toolQuery(c *config.Config) mcp.Tool {
+@@ -71,6 +71,7 @@ func toolQuery(c *config.Config) mcp.Tool {
  			mcp.DefaultBool(false),
  		),
  	)
@@ -261,10 +261,10 @@ index 1d5c31e..70f475c 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/query_range.go b/cmd/mcp-victoriametrics/tools/query_range.go
-index 0ecb8fd..aa451fd 100644
+index e005f39..ce9d8a2 100644
 --- a/cmd/mcp-victoriametrics/tools/query_range.go
 +++ b/cmd/mcp-victoriametrics/tools/query_range.go
-@@ -82,6 +82,7 @@ func toolQueryRange(c *config.Config) mcp.Tool {
+@@ -77,6 +77,7 @@ func toolQueryRange(c *config.Config) mcp.Tool {
  			mcp.DefaultBool(false),
  		),
  	)
@@ -273,7 +273,7 @@ index 0ecb8fd..aa451fd 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/retention_filters_debug.go b/cmd/mcp-victoriametrics/tools/retention_filters_debug.go
-index f0a2a96..6f804b1 100644
+index c2eff03..0ca79be 100644
 --- a/cmd/mcp-victoriametrics/tools/retention_filters_debug.go
 +++ b/cmd/mcp-victoriametrics/tools/retention_filters_debug.go
 @@ -47,6 +47,7 @@ This tool use "/retention-filters-debug" API endpoint of VictoriaMetrics API.`),
@@ -285,10 +285,10 @@ index f0a2a96..6f804b1 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/rules.go b/cmd/mcp-victoriametrics/tools/rules.go
-index 1151051..88d41f7 100644
+index 41d19bb..ac515e0 100644
 --- a/cmd/mcp-victoriametrics/tools/rules.go
 +++ b/cmd/mcp-victoriametrics/tools/rules.go
-@@ -78,6 +78,7 @@ func toolRules(c *config.Config) mcp.Tool {
+@@ -73,6 +73,7 @@ func toolRules(c *config.Config) mcp.Tool {
  			mcp.Items(map[string]any{"type": "string"}),
  		),
  	)
@@ -297,10 +297,10 @@ index 1151051..88d41f7 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/series.go b/cmd/mcp-victoriametrics/tools/series.go
-index 909773f..929b04c 100644
+index ac4af85..e5f74ea 100644
 --- a/cmd/mcp-victoriametrics/tools/series.go
 +++ b/cmd/mcp-victoriametrics/tools/series.go
-@@ -69,6 +69,7 @@ func toolSeries(c *config.Config) mcp.Tool {
+@@ -64,6 +64,7 @@ func toolSeries(c *config.Config) mcp.Tool {
  			mcp.Min(0),
  		),
  	)
@@ -310,7 +310,7 @@ index 909773f..929b04c 100644
  
 diff --git a/cmd/mcp-victoriametrics/tools/tenant_test.go b/cmd/mcp-victoriametrics/tools/tenant_test.go
 new file mode 100644
-index 0000000..f05748e
+index 0000000..bfd2800
 --- /dev/null
 +++ b/cmd/mcp-victoriametrics/tools/tenant_test.go
 @@ -0,0 +1,310 @@
@@ -482,29 +482,29 @@ index 0000000..f05748e
 +}
 +
 +func registerAllToolsForTest(s *server.MCPServer, c *config.Config) {
-+	RegisterToolQuery(s, c)
-+	RegisterToolFlags(s, c)
-+	RegisterToolRules(s, c)
-+	RegisterToolAlerts(s, c)
-+	RegisterToolLabels(s, c)
-+	RegisterToolSeries(s, c)
-+	RegisterToolExport(s, c)
-+	RegisterToolTenants(s, c)
-+	RegisterToolMetrics(s, c)
-+	RegisterToolTestRules(s, c)
-+	RegisterToolTSDBStatus(s, c)
-+	RegisterToolQueryRange(s, c)
-+	RegisterToolTopQueries(s, c)
-+	RegisterToolMetricStats(s, c)
-+	RegisterToolLabelValues(s, c)
-+	RegisterToolExplainQuery(s, c)
-+	RegisterToolActiveQueries(s, c)
-+	RegisterToolDocumentation(s, c)
-+	RegisterToolPrettifyQuery(s, c)
-+	RegisterToolMetricsMetadata(s, c)
-+	RegisterToolMetricRelabelDebug(s, c)
-+	RegisterToolRetentionFiltersDebug(s, c)
-+	RegisterToolDownsamplingFiltersDebug(s, c)
++	registerToolQuery(s, c)
++	registerToolFlags(s, c)
++	registerToolRules(s, c)
++	registerToolAlerts(s, c)
++	registerToolLabels(s, c)
++	registerToolSeries(s, c)
++	registerToolExport(s, c)
++	registerToolTenants(s, c)
++	registerToolMetrics(s, c)
++	registerToolTestRules(s, c)
++	registerToolTSDBStatus(s, c)
++	registerToolQueryRange(s, c)
++	registerToolTopQueries(s, c)
++	registerToolMetricStats(s, c)
++	registerToolLabelValues(s, c)
++	registerToolExplainQuery(s, c)
++	registerToolActiveQueries(s, c)
++	registerToolDocumentation(s, c)
++	registerToolPrettifyQuery(s, c)
++	registerToolMetricsMetadata(s, c)
++	registerToolMetricRelabelDebug(s, c)
++	registerToolRetentionFiltersDebug(s, c)
++	registerToolDownsamplingFiltersDebug(s, c)
 +}
 +
 +func TestSingleNodeToolsOfferTenantArgument(t *testing.T) {
@@ -545,7 +545,7 @@ index 0000000..f05748e
 +func TestClusterToolsKeepTheirTenantArgumentDefinition(t *testing.T) {
 +	cfg := newTenantTestConfig(t, "http://example.com", "cluster", "")
 +	s := server.NewMCPServer("test", "test")
-+	RegisterToolQuery(s, cfg)
++	registerToolQuery(s, cfg)
 +	prop, ok := s.ListTools()["query"].Tool.InputSchema.Properties["tenant"].(map[string]any)
 +	if !ok {
 +		t.Fatal("cluster query tool lost its tenant argument")
@@ -625,10 +625,10 @@ index 0000000..f05748e
 +	}
 +}
 diff --git a/cmd/mcp-victoriametrics/tools/top_queries.go b/cmd/mcp-victoriametrics/tools/top_queries.go
-index 8c262fd..8c33e69 100644
+index 934e66e..4e8f91d 100644
 --- a/cmd/mcp-victoriametrics/tools/top_queries.go
 +++ b/cmd/mcp-victoriametrics/tools/top_queries.go
-@@ -66,6 +66,7 @@ This information is obtained from the "/api/v1/status/top_queries" HTTP endpoint
+@@ -61,6 +61,7 @@ This information is obtained from the "/api/v1/status/top_queries" HTTP endpoint
  			mcp.Pattern(`^([0-9]+)([a-z]+)$`),
  		),
  	)
@@ -637,10 +637,10 @@ index 8c262fd..8c33e69 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/tsdb_status.go b/cmd/mcp-victoriametrics/tools/tsdb_status.go
-index f956900..7dc33ee 100644
+index 2cc175d..155870c 100644
 --- a/cmd/mcp-victoriametrics/tools/tsdb_status.go
 +++ b/cmd/mcp-victoriametrics/tools/tsdb_status.go
-@@ -82,6 +82,7 @@ This tool returns TSDB stats from "/api/v1/status/tsdb" endpoint of VictoriaMetr
+@@ -77,6 +77,7 @@ This tool returns TSDB stats from "/api/v1/status/tsdb" endpoint of VictoriaMetr
  			mcp.DefaultString(""),
  		),
  	)
@@ -649,21 +649,10 @@ index f956900..7dc33ee 100644
  }
  
 diff --git a/cmd/mcp-victoriametrics/tools/utils.go b/cmd/mcp-victoriametrics/tools/utils.go
-index 9b84a95..419f824 100644
+index 78a6320..960d87d 100644
 --- a/cmd/mcp-victoriametrics/tools/utils.go
 +++ b/cmd/mcp-victoriametrics/tools/utils.go
-@@ -6,8 +6,10 @@ import (
- 	"io"
- 	"net/http"
- 	"net/url"
-+	"strconv"
- 	"sync"
- 
-+	"github.com/VictoriaMetrics/VictoriaMetrics/lib/auth"
- 	"github.com/mark3labs/mcp-go/mcp"
- 
- 	vmcloud "github.com/VictoriaMetrics/victoriametrics-cloud-api-go/v1"
-@@ -16,6 +18,15 @@ import (
+@@ -19,6 +19,15 @@ import (
  )
  
  func CreateSelectRequest(ctx context.Context, cfg *config.Config, tcr mcp.CallToolRequest, path ...string) (*http.Request, error) {
@@ -679,7 +668,7 @@ index 9b84a95..419f824 100644
  	selectURL, err := getSelectURL(ctx, cfg, tcr, path...)
  	if err != nil {
  		return nil, fmt.Errorf("failed to get select URL: %v", err)
-@@ -43,6 +54,12 @@ func CreateSelectRequest(ctx context.Context, cfg *config.Config, tcr mcp.CallTo
+@@ -46,6 +55,12 @@ func CreateSelectRequest(ctx context.Context, cfg *config.Config, tcr mcp.CallTo
  		}
  	}
  
@@ -692,7 +681,7 @@ index 9b84a95..419f824 100644
  	return req, nil
  }
  
-@@ -291,6 +308,46 @@ func withCloudAccessKey(ctx context.Context, tcr mcp.CallToolRequest) context.Co
+@@ -341,6 +356,46 @@ func withCloudAccessKey(ctx context.Context, tcr mcp.CallToolRequest) context.Co
  	return ctx
  }
  
@@ -739,6 +728,3 @@ index 9b84a95..419f824 100644
  func ptr[T any](v T) *T {
  	return &v
  }
--- 
-2.54.0
-
