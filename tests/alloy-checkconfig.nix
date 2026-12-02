@@ -14,8 +14,7 @@ let
     };
   };
 
-  # The module evaluated against another nixpkgs than the one the rest of the
-  # tests use.
+  # The module evaluated against a given nixpkgs source.
   evalAgainst =
     nixpkgsSrc:
     import (nixpkgsSrc + "/nixos/lib/eval-config.nix") {
@@ -26,8 +25,11 @@ let
       ];
     };
 
-  withCheckConfig = evalAgainst nixosModule.inputs.nixpkgs-alloy-check;
-  withoutCheckConfig = evalAgainst pkgs.path;
+  # Pinned revs either side of the nixpkgs commit that added the option
+  # (docs/decisions/0039); the asserts below prove the pins, they cannot rot.
+  withCheckConfig = evalAgainst nixosModule.inputs.nixpkgs-with-alloy-checkconfig;
+  withoutCheckConfig = evalAgainst nixosModule.inputs.nixpkgs-without-alloy-checkconfig;
+  onMainNixpkgs = evalAgainst pkgs.path;
 in
 {
   # nixpkgs' services.alloy.checkConfig runs `alloy validate` with no
@@ -46,4 +48,9 @@ in
       checks = withoutCheckConfig.config.system.checks;
       etc = withoutCheckConfig.config.environment.etc."alloy/config.alloy".source;
     } "echo OK > $out";
+
+  # Whatever the flake's own nixpkgs is today, with or without the option.
+  system-checks-pass-on-the-main-nixpkgs = pkgs.runCommand "system-checks-pass-on-main-nixpkgs" {
+    checks = onMainNixpkgs.config.system.checks;
+  } "echo OK > $out";
 }

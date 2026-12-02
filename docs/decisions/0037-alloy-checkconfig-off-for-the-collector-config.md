@@ -20,9 +20,9 @@ validates the rendered config with the flag for the main option combinations
 (and fails if Alloy ever stops needing the flag), and
 `collector-hostile-config-values-render-valid-alloy` covers escaping.
 `alloy-checkconfig-system-checks-pass-on-a-nixpkgs-with-alloy-checkconfig` builds the
-system checks against a nixpkgs that has the option (flake input
-`nixpkgs-alloy-check`, test-only); `alloy-checkconfig-evaluates-on-a-nixpkgs-without-alloy-checkconfig`
-covers the guard for older releases.
+system checks against a nixpkgs that has the option;
+`alloy-checkconfig-evaluates-on-a-nixpkgs-without-alloy-checkconfig` covers the guard
+for older releases. Both use pinned test-only nixpkgs revs ([0039](./0039-alloy-checkconfig-tests-use-pinned-nixpkgs-revs.md)).
 
 ## Rejected
 

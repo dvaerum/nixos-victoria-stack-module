@@ -3,8 +3,10 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # Test-only: a nixpkgs that has services.alloy.checkConfig (docs/decisions/0037).
-    nixpkgs-alloy-check.url = "github:NixOS/nixpkgs/nixos-unstable-small";
+    # Test-only, pinned to fixed revs on purpose (docs/decisions/0039): the two
+    # nixpkgs commits either side of the one that added services.alloy.checkConfig.
+    nixpkgs-without-alloy-checkconfig.url = "github:NixOS/nixpkgs/c5d64412a99962491c3d5fc1adf0c506276a32cc";
+    nixpkgs-with-alloy-checkconfig.url = "github:NixOS/nixpkgs/bf033066fef30cc67033f92ec7d98a9ede2ada72";
     # Test-only: the real secret rotation (docs/decisions/0038), tests/secret-rotation.nix.
     sops-nix = {
       url = "github:Mic92/sops-nix";
@@ -18,7 +20,7 @@
       self,
       nixpkgs,
       utils,
-      ... # nixpkgs-alloy-check, sops-nix: read through self.inputs by the tests
+      ... # nixpkgs-*-alloy-checkconfig, sops-nix: read through self.inputs by the tests
     }:
     {
       nixosModules = {

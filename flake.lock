@@ -16,26 +16,43 @@
         "type": "github"
       }
     },
-    "nixpkgs-alloy-check": {
+    "nixpkgs-with-alloy-checkconfig": {
       "locked": {
-        "lastModified": 1795588161,
-        "narHash": "sha256-x1FG2Wwz9pa1nIe3eRsCPzrU9Y5y5Ockg9RUmABdZGk=",
+        "lastModified": 1795376679,
+        "narHash": "sha256-xBNiJH3snqAfIK6N2khNuDjz7tyD5KDtgz2Mj8e9n/U=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "6ff04cacda7e836e602bb6ecd84ca5487fbc6ffe",
+        "rev": "bf033066fef30cc67033f92ec7d98a9ede2ada72",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-unstable-small",
         "repo": "nixpkgs",
+        "rev": "bf033066fef30cc67033f92ec7d98a9ede2ada72",
+        "type": "github"
+      }
+    },
+    "nixpkgs-without-alloy-checkconfig": {
+      "locked": {
+        "lastModified": 1795259632,
+        "narHash": "sha256-dlMqM8WpWBqFrLQhbjo/zRVthW1uE3eKZR/AfbLXLV4=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c5d64412a99962491c3d5fc1adf0c506276a32cc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c5d64412a99962491c3d5fc1adf0c506276a32cc",
         "type": "github"
       }
     },
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
-        "nixpkgs-alloy-check": "nixpkgs-alloy-check",
+        "nixpkgs-with-alloy-checkconfig": "nixpkgs-with-alloy-checkconfig",
+        "nixpkgs-without-alloy-checkconfig": "nixpkgs-without-alloy-checkconfig",
         "sops-nix": "sops-nix",
         "utils": "utils"
       }
