@@ -70,7 +70,7 @@ jobs:
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -95,7 +95,7 @@ jobs:
 
       - name: Upload the bumped flake.lock
         if: steps.diff.outputs.changed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bumped-flake
           path: flake.lock
@@ -118,9 +118,9 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bumped-flake
 
@@ -141,7 +141,7 @@ jobs:
       changed: ${{ steps.diff.outputs.changed }}
       failed_packages: ${{ steps.mcp.outputs.failed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # See the top-of-file comment -- without this, checkout
           # resolves to the SHA that triggered the run, not the branch
@@ -196,7 +196,7 @@ jobs:
       # stage 1's pushed flake.lock.
       - name: Upload the bumped packages
         if: steps.diff.outputs.changed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bumped-packages
           path: |
@@ -226,11 +226,11 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bumped-packages
 
@@ -257,7 +257,7 @@ jobs:
     steps:
       # The script lives in the repo, which this job would not otherwise
       # check out: a sparse checkout is the least that gets it.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
