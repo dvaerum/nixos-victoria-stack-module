@@ -1187,9 +1187,20 @@ in
         enable = mkEnableOption "a public HTTPS listener on vmauth, meant for collectors' writes (`writeEndpoint = \"https://host:<port>\"`)";
 
         ipAddress = mkOption {
-          type = types.str;
-          default = "0.0.0.0";
-          description = "Address the HTTPS listener binds. An IPv6 address (contains `:`) is bracketed automatically and vmauth is started with `-enableTCP6`; `::` accepts IPv4 too.";
+          type = types.coercedTo types.str lib.singleton (types.nonEmptyListOf types.str);
+          default = [ "0.0.0.0" ];
+          example = [
+            "127.0.0.1"
+            "192.0.2.23"
+          ];
+          description = ''
+            Address, or list of addresses, the HTTPS listener binds; each one is a
+            listener of its own on `port`, all with the same certificate. An IPv6
+            address (contains `:`) is bracketed automatically and vmauth is started
+            with `-enableTCP6`; `::` accepts IPv4 too. A single string is read as a
+            one-element list, so a config written for a string still works; code
+            that reads this option now gets a list.
+          '';
         };
 
         port = mkOption {
@@ -1248,9 +1259,20 @@ in
         enable = mkEnableOption "a second, plain-HTTP public listener on vmauth (e.g. `0.0.0.0` open for writes, or `127.0.0.1` as a target for `tailscale serve`)";
 
         ipAddress = mkOption {
-          type = types.str;
-          default = "0.0.0.0";
-          description = "Address the plain-HTTP listener binds. `127.0.0.1` keeps it local (a place for `tailscale serve` to forward into). An IPv6 address is bracketed automatically and vmauth is started with `-enableTCP6`.";
+          type = types.coercedTo types.str lib.singleton (types.nonEmptyListOf types.str);
+          default = [ "0.0.0.0" ];
+          example = [
+            "127.0.0.1"
+            "192.0.2.23"
+          ];
+          description = ''
+            Address, or list of addresses, the plain-HTTP listener binds; each one
+            is a listener of its own on `port`. `127.0.0.1` keeps it local (a place
+            for `tailscale serve` to forward into). An IPv6 address is bracketed
+            automatically and vmauth is started with `-enableTCP6`. A single string
+            is read as a one-element list, so a config written for a string still
+            works; code that reads this option now gets a list.
+          '';
         };
 
         port = mkOption {

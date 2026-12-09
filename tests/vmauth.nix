@@ -2730,6 +2730,35 @@ in
             // certs;
           };
           httpOnly = eval { http.enable = true; };
+          httpList = eval {
+            https = {
+              enable = true;
+            }
+            // certs;
+            http = {
+              enable = true;
+              ipAddress = [
+                "127.0.0.1"
+                "192.0.2.23"
+                "::1"
+              ];
+              port = 8085;
+            };
+          };
+          httpsList = eval {
+            https = {
+              enable = true;
+              ipAddress = [
+                "127.0.0.1"
+                "192.0.2.23"
+              ];
+            }
+            // certs;
+            http = {
+              enable = true;
+              ipAddress = "127.0.0.1";
+            };
+          };
           lc = e: e.config.systemd.services.vmauth.serviceConfig.LoadCredential;
           checks = {
             "default: exactly one listener, no -tls flags (unchanged from before)" =
@@ -2750,6 +2779,28 @@ in
             "http only: plain second listener, no TLS flags needed" =
               has "-httpListenAddr=127.0.0.1:4204 -httpListenAddr=0.0.0.0:8080" httpOnly
               && !(has "-tls" httpOnly);
+            "http.ipAddress as a list: one listener per address, TLS arrays stay aligned" =
+              has "-httpListenAddr=127.0.0.1:4204 -httpListenAddr=0.0.0.0:8443 -httpListenAddr=127.0.0.1:8085 -httpListenAddr=192.0.2.23:8085 -httpListenAddr=[::1]:8085" httpList
+              && has "-tls=false -tls=true -tls=false -tls=false -tls=false" httpList
+              && has "-tlsCertFile= -tlsCertFile=%d/https-cert -tlsCertFile= -tlsCertFile= -tlsCertFile=" httpList
+              && has "-tlsKeyFile= -tlsKeyFile=%d/https-key -tlsKeyFile= -tlsKeyFile= -tlsKeyFile=" httpList;
+            "https.ipAddress as a list: one TLS listener per address, arrays aligned" =
+              has "-httpListenAddr=127.0.0.1:4204 -httpListenAddr=127.0.0.1:8443 -httpListenAddr=192.0.2.23:8443 -httpListenAddr=127.0.0.1:8080" httpsList
+              && has "-tls=false -tls=true -tls=true -tls=false" httpsList
+              && has "-tlsCertFile= -tlsCertFile=%d/https-cert -tlsCertFile=%d/https-cert -tlsCertFile=" httpsList
+              && has "-tlsKeyFile= -tlsKeyFile=%d/https-key -tlsKeyFile=%d/https-key -tlsKeyFile=" httpsList;
+            "https.ipAddress as a list: cert and key are still staged once" =
+              lib.length (lib.filter (lib.hasPrefix "https-") (lc httpsList)) == 2;
+            "http.ipAddress as a list with an IPv6 entry starts vmauth with -enableTCP6" =
+              has "-enableTCP6" httpList;
+            "http.ipAddress as a single string still gives one listener" =
+              has "-httpListenAddr=127.0.0.1:4204 -httpListenAddr=127.0.0.1:8080"
+                (eval {
+                  http = {
+                    enable = true;
+                    ipAddress = "127.0.0.1";
+                  };
+                });
             "IPv6 address is bracketed" = has "-httpListenAddr=[::]:9443" v6;
             "an already-bracketed IPv6 address is not bracketed twice" =
               has "-httpListenAddr=[::1]:8443" (eval {
@@ -2829,6 +2880,57 @@ in
             ipAddress = "0.0.0.0";
           };
         };
+        "http.ipAddress list holding a wildcard next to an address it covers" = fires "same listenAddress" {
+          http = {
+            enable = true;
+            ipAddress = [
+              "0.0.0.0"
+              "192.0.2.23"
+            ];
+          };
+        };
+        "http.ipAddress list holding the same address twice" = fires "same listenAddress" {
+          http = {
+            enable = true;
+            ipAddress = [
+              "192.0.2.23"
+              "192.0.2.23"
+            ];
+          };
+        };
+        "https.ipAddress list holding a wildcard next to an address it covers" =
+          fires "same listenAddress"
+            {
+              https = {
+                enable = true;
+                ipAddress = [
+                  "0.0.0.0"
+                  "192.0.2.23"
+                ];
+              }
+              // certs;
+            };
+        "https.ipAddress list of distinct addresses raises nothing" =
+          failedFor {
+            https = {
+              enable = true;
+              ipAddress = [
+                "127.0.0.1"
+                "192.0.2.23"
+              ];
+            }
+            // certs;
+          } == [ ];
+        "http.ipAddress list of distinct addresses raises nothing" =
+          failedFor {
+            http = {
+              enable = true;
+              ipAddress = [
+                "127.0.0.1"
+                "192.0.2.23"
+              ];
+            };
+          } == [ ];
         "a valid https door raises nothing" =
           failedFor {
             https = {

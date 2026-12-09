@@ -189,15 +189,23 @@ let
     ++ lib.optional active (
       at "services.victoriaStack.vmauth.internalListenAddress" cfg.vmauth.internalListenAddress
     )
-    ++ lib.optional (active && cfg.vmauth.https.enable) (
-      at "services.victoriaStack.vmauth.https" (
-        listen.hostPort cfg.vmauth.https.ipAddress cfg.vmauth.https.port
-      )
+    # A name per address, index included: the same name would exempt the
+    # addresses from the check against each other.
+    ++ lib.optionals (active && cfg.vmauth.https.enable) (
+      lib.imap0 (
+        i: ip:
+        at "services.victoriaStack.vmauth.https.ipAddress[${toString i}]" (
+          listen.hostPort ip cfg.vmauth.https.port
+        )
+      ) cfg.vmauth.https.ipAddress
     )
-    ++ lib.optional (active && cfg.vmauth.http.enable) (
-      at "services.victoriaStack.vmauth.http" (
-        listen.hostPort cfg.vmauth.http.ipAddress cfg.vmauth.http.port
-      )
+    ++ lib.optionals (active && cfg.vmauth.http.enable) (
+      lib.imap0 (
+        i: ip:
+        at "services.victoriaStack.vmauth.http.ipAddress[${toString i}]" (
+          listen.hostPort ip cfg.vmauth.http.port
+        )
+      ) cfg.vmauth.http.ipAddress
     )
     ++ lib.optional (mcp "metrics") (
       at "services.victoriaStack.metrics.mcp.listenAddress" cfg.metrics.mcp.listenAddress
@@ -649,14 +657,18 @@ let
           value = cfg.vmauth.internalListenAddress;
         }
       ]
-      ++ lib.optional cfg.vmauth.https.enable {
-        name = "vmauth.https.ipAddress";
-        value = cfg.vmauth.https.ipAddress;
-      }
-      ++ lib.optional cfg.vmauth.http.enable {
-        name = "vmauth.http.ipAddress";
-        value = cfg.vmauth.http.ipAddress;
-      }
+      ++ lib.optionals cfg.vmauth.https.enable (
+        map (ip: {
+          name = "vmauth.https.ipAddress";
+          value = ip;
+        }) cfg.vmauth.https.ipAddress
+      )
+      ++ lib.optionals cfg.vmauth.http.enable (
+        map (ip: {
+          name = "vmauth.http.ipAddress";
+          value = ip;
+        }) cfg.vmauth.http.ipAddress
+      )
     )
     # Not ours but read by us (nginx's proxy_pass, the collision check). Empty
     # is Grafana's "all interfaces" and is handled by listen.connectHost.

@@ -100,14 +100,18 @@ let
       tls = false;
     }
   ]
-  ++ lib.optional cfg.https.enable {
-    addr = hostPort cfg.https.ipAddress cfg.https.port;
-    tls = true;
-  }
-  ++ lib.optional cfg.http.enable {
-    addr = hostPort cfg.http.ipAddress cfg.http.port;
-    tls = false;
-  };
+  ++ lib.optionals cfg.https.enable (
+    map (ip: {
+      addr = hostPort ip cfg.https.port;
+      tls = true;
+    }) cfg.https.ipAddress
+  )
+  ++ lib.optionals cfg.http.enable (
+    map (ip: {
+      addr = hostPort ip cfg.http.port;
+      tls = false;
+    }) cfg.http.ipAddress
+  );
   anyTls = lib.any (l: l.tls) listeners;
 
   # The unit runs with an empty capability set; a listener below 1024 is the one
