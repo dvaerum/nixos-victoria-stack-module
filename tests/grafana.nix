@@ -257,7 +257,7 @@ in
           )
       )
       # vmstorage's flush: the samples are readable at once, not after its periodic one.
-      machine.succeed("curl -sf http://127.0.0.1:4210/internal/force_flush")
+      machine.succeed("curl -sf -X POST http://127.0.0.1:4210/internal/force_flush")
       machine.succeed(
           curl_with_body(
               '{"_msg":"operator-line","date":"0"}',
@@ -305,7 +305,7 @@ in
 
       # ...and nothing happened in the backends.
       # Flush again, as above.
-      machine.succeed("curl -sf http://127.0.0.1:4210/internal/force_flush")
+      machine.succeed("curl -sf -X POST http://127.0.0.1:4210/internal/force_flush")
       series = machine.succeed(
           "curl -sf http://127.0.0.1:4201/select/0/prometheus/api/v1/series --data-urlencode 'match[]={__name__=~\".+\"}'"
       )
