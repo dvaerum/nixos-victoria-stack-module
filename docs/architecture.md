@@ -20,10 +20,10 @@ component's own choices; this page is purely the connective picture.
 │                                │ (RPC 4211/4212)     │ RPC is loopback, fixed │
 │   .logs                      │ 127.0.0.1:4202      │ No                     │
 │   .traces                     │ 127.0.0.1:4203      │ No                     │
-│   .vmauth (listenAddress)     │ 127.0.0.1:4204      │ No -- internal data    │
+│   .vmauth (ipAddress, port)   │ 127.0.0.1:4204      │ No -- internal data    │
 │                                │                     │ listener, see note     │
 │                                │                     │ below                  │
-│   .vmauth.internalListenAddress│ 127.0.0.1:4208      │ No -- /health /metrics │
+│   .vmauth.pages               │ 127.0.0.1:4208      │ No -- /health /metrics │
 │                                │                     │ /flags /debug/pprof    │
 │                                │                     │ /-/reload (ADR 0027)   │
 │   .vmauth.https (opt-in)      │ 0.0.0.0:8443        │ YES once enabled --    │
@@ -69,11 +69,11 @@ one sets `openFirewall`. The listener a packet reaches decides its tenant.
 **Important note on vmauth's default:** vmauth is the one service in
 `victoriaStack` whose entire *purpose* is accepting traffic from other
 hosts (fleet collectors, external Grafana/MCP clients) — but its default
-`listenAddress` is loopback-only, same as everything else, consistent
+`ipAddress` is loopback-only, same as everything else, consistent
 with this project's "opt-in, nothing reachable until you say so"
 philosophy (ADR 0002). **A real multi-host deployment must explicitly
 enable `services.victoriaStack.vmauth.https` and/or `.http`** (ADR 0025) —
-extra listeners on the same vmauth; `listenAddress` stays the internal
+extra listeners on the same vmauth; `ipAddress` and `port` stay the internal
 loopback listener.
 
 ## Connection topology
@@ -145,11 +145,11 @@ What you still have behind a proxy:
   for host-local OTLP-speaking applications, unrelated to the fleet-shipping
   path the same Alloy instance also runs.
 - **The stack's own services push their metrics straight to the metrics cluster's
-  vminsert (`metrics.insert.listenAddress`, loopback by default), bypassing
+  vminsert (`metrics.insert.ipAddress` and `.port`, loopback by default), bypassing
   vmauth** (`selfMonitoring`, on by default with `metrics.enable`;
   ADR 0026).
 - **Nothing in this topology is reachable from another host until you
-  explicitly widen a `listenAddress`** (mcp's or a storage service's
+  explicitly widen an `ipAddress`** (mcp's or a storage service's
   directly) — the documented exceptions are nginx, whose entire purpose is
   being the externally-reachable front door (requires
   `services.victoriaStack.nginx.enable = true`), the opt-in

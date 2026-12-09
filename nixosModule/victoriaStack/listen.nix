@@ -64,6 +64,9 @@ rec {
     else
       "${ip}:${toString port}";
 
+  # `ip:port` of an option pair `{ ipAddress, port }`.
+  bind = c: hostPort c.ipAddress c.port;
+
   # Is this listen value (`host:port`, or a bare host) IPv6? An IPv4 address
   # or a hostname never contains `:`, a bare IPv6 literal has at least two, a
   # bracketed one has `[`. `:port` (wildcard host) is NOT IPv6.

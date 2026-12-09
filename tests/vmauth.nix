@@ -164,26 +164,25 @@ in
   );
 
   # Same wildcard handling as the storage services and the MCP servers: a
-  # wildcard listenAddress is not a destination, so the TCP readiness probe
-  # must dial loopback (a bare ":port" probed as-is is the flaky case).
+  # wildcard ipAddress is not a destination, so the TCP readiness probe
+  # must dial loopback.
   vmauth-wildcard-listen-address-readiness-substitutes-loopback =
     pkgs.runCommand "vmauth-wildcard-readiness-substitutes-loopback" { }
       (
         let
           execStartPost =
-            listenAddress:
+            ipAddress: port:
             (evalWith {
               services.victoriaStack = {
                 metrics.enable = true;
-                vmauth = { inherit listenAddress; };
+                vmauth = { inherit ipAddress port; };
               };
             }).config.systemd.services.vmauth.serviceConfig.ExecStartPost;
           checks = {
-            "IPv4 wildcard" = lib.hasInfix " tcp 127.0.0.1:4204" (execStartPost "0.0.0.0:4204");
-            "IPv6 wildcard" = lib.hasInfix " tcp 127.0.0.1:4204" (execStartPost "[::]:4204");
-            "bare :port" = lib.hasInfix " tcp 127.0.0.1:4204" (execStartPost ":4204");
+            "IPv4 wildcard" = lib.hasInfix " tcp 127.0.0.1:4204" (execStartPost "0.0.0.0" 4204);
+            "IPv6 wildcard" = lib.hasInfix " tcp 127.0.0.1:4204" (execStartPost "::" 4204);
             "specific address is probed as-is" = lib.hasInfix " tcp 10.1.2.3:4204" (
-              execStartPost "10.1.2.3:4204"
+              execStartPost "10.1.2.3" 4204
             );
           };
           failed = lib.filterAttrs (_: ok: !ok) checks;
@@ -584,15 +583,19 @@ in
       services.victoriaStack = {
         metrics = {
           enable = true;
-          listenAddress = "[::1]:4201";
+          ipAddress = "::1";
+          port = 4201;
           mcp = {
             enable = true;
-            listenAddress = "[::1]:4205";
+            ipAddress = "::1";
+            port = 4205;
           };
         };
         vmauth = {
-          listenAddress = "[::1]:4204";
-          internalListenAddress = "[::1]:4208";
+          ipAddress = "::1";
+          port = 4204;
+          pages.ipAddress = "::1";
+          pages.port = 4208;
           # The IPv6 wildcard: dual-stack once -enableTCP6 is passed.
           http = {
             enable = true;
@@ -2869,7 +2872,7 @@ in
             acmeCertName = "example.test";
           };
         };
-        "http and https on the same ip:port" = fires "same listenAddress" {
+        "http and https on the same ip:port" = fires "same address and port" {
           https = {
             enable = true;
             port = 8080;
@@ -2880,16 +2883,18 @@ in
             ipAddress = "0.0.0.0";
           };
         };
-        "http.ipAddress list holding a wildcard next to an address it covers" = fires "same listenAddress" {
-          http = {
-            enable = true;
-            ipAddress = [
-              "0.0.0.0"
-              "192.0.2.23"
-            ];
-          };
-        };
-        "http.ipAddress list holding the same address twice" = fires "same listenAddress" {
+        "http.ipAddress list holding a wildcard next to an address it covers" =
+          fires "same address and port"
+            {
+              http = {
+                enable = true;
+                ipAddress = [
+                  "0.0.0.0"
+                  "192.0.2.23"
+                ];
+              };
+            };
+        "http.ipAddress list holding the same address twice" = fires "same address and port" {
           http = {
             enable = true;
             ipAddress = [
@@ -2899,7 +2904,7 @@ in
           };
         };
         "https.ipAddress list holding a wildcard next to an address it covers" =
-          fires "same listenAddress"
+          fires "same address and port"
             {
               https = {
                 enable = true;
@@ -3202,23 +3207,38 @@ in
           want = none;
         };
         "internal listener on 80" = {
-          got = caps { listenAddress = "127.0.0.1:80"; };
+          got = caps {
+            ipAddress = "127.0.0.1";
+            port = 80;
+          };
           want = bind;
         };
         "IPv6 internal listener on 80" = {
-          got = caps { listenAddress = "[::1]:80"; };
+          got = caps {
+            ipAddress = "::1";
+            port = 80;
+          };
           want = bind;
         };
         "wildcard internal listener on 80" = {
-          got = caps { listenAddress = ":80"; };
+          got = caps {
+            ipAddress = "0.0.0.0";
+            port = 80;
+          };
           want = bind;
         };
         "internal (pages) listener on 1023" = {
-          got = caps { internalListenAddress = "127.0.0.1:1023"; };
+          got = caps {
+            pages.ipAddress = "127.0.0.1";
+            pages.port = 1023;
+          };
           want = bind;
         };
         "internal (pages) listener on 1024 is not privileged" = {
-          got = caps { internalListenAddress = "127.0.0.1:1024"; };
+          got = caps {
+            pages.ipAddress = "127.0.0.1";
+            pages.port = 1024;
+          };
           want = none;
         };
         "https door on 443" = {
@@ -4025,7 +4045,7 @@ in
             }).config.systemd.services.vmauth.serviceConfig.ExecStart;
           failedFor =
             m:
-            lib.filter (lib.hasInfix "same listenAddress") (
+            lib.filter (lib.hasInfix "same address and port") (
               map (a: a.message) (
                 builtins.filter (a: !a.assertion)
                   (evalWith {
@@ -4039,10 +4059,14 @@ in
           checks = {
             "default internal address" = lib.hasInfix "-httpInternalListenAddr=127.0.0.1:4208" (execStart { });
             "custom internal address" = lib.hasInfix "-httpInternalListenAddr=127.0.0.1:4299" (execStart {
-              vmauth.internalListenAddress = "127.0.0.1:4299";
+              vmauth.pages.ipAddress = "127.0.0.1";
+              vmauth.pages.port = 4299;
             });
             "colliding with a data listener is rejected" =
-              failedFor { vmauth.internalListenAddress = "127.0.0.1:4204"; } != [ ];
+              failedFor {
+                vmauth.pages.ipAddress = "127.0.0.1";
+                vmauth.pages.port = 4204;
+              } != [ ];
             "the default does not collide" = failedFor { } == [ ];
             # The internal listener reads the SAME -tls array slot as listener 0, so
             # the array must stay explicit with a plain first entry.

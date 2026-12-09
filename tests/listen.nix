@@ -54,13 +54,15 @@ in
       "storage on IPv6 gets it once" =
         count "vmselect" {
           metrics.enable = true;
-          metrics.listenAddress = "[::1]:4201";
+          metrics.ipAddress = "::1";
+          metrics.port = 4201;
         } == 1;
       "storage on IPv4 does not" = count "vmselect" { metrics.enable = true; } == 0;
       "operator -enableTCP6 in extraFlags is not duplicated" =
         count "vmselect" {
           metrics.enable = true;
-          metrics.listenAddress = "[::1]:4201";
+          metrics.ipAddress = "::1";
+          metrics.port = 4201;
           metrics.extraFlags = [ "-enableTCP6" ];
         } == 1;
       "logs: an IPv6 syslog listener alone enables it" =
@@ -140,7 +142,7 @@ in
     "a host that merely starts with 127 is not" = !(listen.isLoopbackHost "1270.0.0.1");
   };
 
-  # A wildcard listenAddress must be mapped to loopback in every URL the module
+  # A wildcard ipAddress must be mapped to loopback in every URL the module
   # builds, not just for its own readiness probes (the raw address renders
   # http://:4201/...).
   wildcard-listen-addresses-reach-every-consumer =
@@ -158,24 +160,31 @@ in
           // m;
         };
       forms = {
-        bare = ":4301";
-        v4 = "0.0.0.0:4301";
-        v6 = "[::]:4301";
+        v4 = "0.0.0.0";
+        v6 = "::";
       };
       perForm =
-        name: addr:
+        name: ip:
         let
           e = eval {
             metrics = {
               enable = true;
-              listenAddress = addr;
-              insert.listenAddress = lib.replaceStrings [ "4301" ] [ "4309" ] addr;
+              ipAddress = ip;
+              port = 4301;
+              insert = {
+                ipAddress = ip;
+                port = 4309;
+              };
               mcp = {
                 enable = true;
-                listenAddress = lib.replaceStrings [ "4301" ] [ "4302" ] addr;
+                ipAddress = ip;
+                port = 4302;
               };
             };
-            vmauth.listenAddress = lib.replaceStrings [ "4301" ] [ "4303" ] addr;
+            vmauth = {
+              ipAddress = ip;
+              port = 4303;
+            };
           };
           vhost = e.config.services.nginx.virtualHosts."victoria-stack";
           readLoc =
@@ -240,7 +249,7 @@ in
     let
       fires =
         m:
-        lib.any (lib.hasInfix "same listenAddress") (
+        lib.any (lib.hasInfix "same address and port") (
           lib.filter (lib.hasInfix "services.victoriaStack") (
             map (a: a.message) (
               builtins.filter (a: !a.assertion)
@@ -256,10 +265,18 @@ in
       };
     in
     mkTableCheck "listener-collision-considers-wildcards" {
-      "v4 wildcard vs vmauth's loopback" = fires { metrics.listenAddress = "0.0.0.0:4204"; };
-      "bare :port" = fires { metrics.listenAddress = ":4204"; };
-      "[::]" = fires { metrics.listenAddress = "[::]:4204"; };
-      "identical addresses still fire" = fires { metrics.listenAddress = "127.0.0.1:4204"; };
+      "v4 wildcard vs vmauth's loopback" = fires {
+        metrics.ipAddress = "0.0.0.0";
+        metrics.port = 4204;
+      };
+      "[::]" = fires {
+        metrics.ipAddress = "::";
+        metrics.port = 4204;
+      };
+      "identical addresses still fire" = fires {
+        metrics.ipAddress = "127.0.0.1";
+        metrics.port = 4204;
+      };
       "an http door on the internal port" = fires {
         vmauth.http = {
           enable = true;
@@ -276,10 +293,16 @@ in
       };
       "v4 wildcard vs an IPv6 literal does NOT fire" =
         !(fires {
-          metrics.listenAddress = "0.0.0.0:4204";
-          vmauth.listenAddress = "[::1]:4204";
+          metrics.ipAddress = "0.0.0.0";
+          metrics.port = 4204;
+          vmauth.ipAddress = "::1";
+          vmauth.port = 4204;
         });
-      "distinct ports do not fire" = !(fires { metrics.listenAddress = "0.0.0.0:4299"; });
+      "distinct ports do not fire" =
+        !(fires {
+          metrics.ipAddress = "0.0.0.0";
+          metrics.port = 4299;
+        });
     };
 
   # Hostnames (localhost) and the listeners of nginx and Grafana are part of the
@@ -288,7 +311,7 @@ in
     let
       messages =
         extra: m:
-        lib.filter (lib.hasInfix "same listenAddress") (
+        lib.filter (lib.hasInfix "same address and port") (
           lib.filter (lib.hasInfix "services.victoriaStack") (
             map (a: a.message) (
               builtins.filter (a: !a.assertion)
@@ -310,42 +333,71 @@ in
       };
     in
     mkTableCheck "listener-collision-localhost-nginx-grafana" {
-      "localhost vs vmauth's 127.0.0.1" = fires { metrics.listenAddress = "localhost:4204"; };
-      "localhost on another port does not fire" = !(fires { metrics.listenAddress = "localhost:4299"; });
-      "the message names both parties" = names { metrics.listenAddress = "localhost:4204"; } [
-        "services.victoriaStack.metrics.listenAddress"
-        "services.victoriaStack.vmauth.listenAddress"
-        "localhost:4204"
-        "127.0.0.1:4204"
-      ];
+      "localhost vs vmauth's 127.0.0.1" = fires {
+        metrics.ipAddress = "localhost";
+        metrics.port = 4204;
+      };
+      "localhost on another port does not fire" =
+        !(fires {
+          metrics.ipAddress = "localhost";
+          metrics.port = 4299;
+        });
+      "the message names both parties" =
+        names
+          {
+            metrics.ipAddress = "localhost";
+            metrics.port = 4204;
+          }
+          [
+            "services.victoriaStack.metrics.{ipAddress,port}"
+            "services.victoriaStack.vmauth.{ipAddress,port}"
+            "localhost:4204"
+            "127.0.0.1:4204"
+          ];
       "a service on Grafana's default port" = firesWith grafana {
-        metrics.listenAddress = "127.0.0.1:3000";
+        metrics.ipAddress = "127.0.0.1";
+        metrics.port = 3000;
       };
       "Grafana named in the message" = lib.any (lib.hasInfix "services.grafana.settings.server") (
-        messages grafana { metrics.listenAddress = "127.0.0.1:3000"; }
+        messages grafana {
+          metrics.ipAddress = "127.0.0.1";
+          metrics.port = 3000;
+        }
       );
-      "Grafana's configured port is used, not 3000" = firesWith (lib.recursiveUpdate grafana {
-        services.grafana.settings.server.http_port = 3100;
-      }) { metrics.listenAddress = "127.0.0.1:3100"; };
+      "Grafana's configured port is used, not 3000" =
+        firesWith
+          (lib.recursiveUpdate grafana {
+            services.grafana.settings.server.http_port = 3100;
+          })
+          {
+            metrics.ipAddress = "127.0.0.1";
+            metrics.port = 3100;
+          };
       "a moved Grafana frees 3000" =
         !(firesWith (lib.recursiveUpdate grafana { services.grafana.settings.server.http_port = 3100; }) {
-          metrics.listenAddress = "127.0.0.1:3000";
+          metrics.ipAddress = "127.0.0.1";
+          metrics.port = 3000;
         });
       "Grafana not enabled by the module: 3000 is free" =
-        !(fires { metrics.listenAddress = "127.0.0.1:3000"; });
+        !(fires {
+          metrics.ipAddress = "127.0.0.1";
+          metrics.port = 3000;
+        });
       "nginx's default port 80" = fires {
         nginx.enable = true;
-        metrics.listenAddress = "127.0.0.1:80";
+        metrics.ipAddress = "127.0.0.1";
+        metrics.port = 80;
       };
       "nginx named in the message" =
         names
           {
             nginx.enable = true;
-            metrics.listenAddress = "127.0.0.1:80";
+            metrics.ipAddress = "127.0.0.1";
+            metrics.port = 80;
           }
           [
             "services.victoriaStack.nginx"
-            "services.victoriaStack.metrics.listenAddress"
+            "services.victoriaStack.metrics.{ipAddress,port}"
           ];
       "nginx's configured listen port" =
         firesWith
@@ -359,7 +411,8 @@ in
           }
           {
             nginx.enable = true;
-            metrics.listenAddress = "127.0.0.1:8081";
+            metrics.ipAddress = "127.0.0.1";
+            metrics.port = 8081;
           };
       # An explicit listen line without a port is NOT filled in by nixpkgs;
       # nginx itself binds 80, for ssl lines too (vhost-options.nix: "nginx
@@ -443,13 +496,19 @@ in
       "nginx's 443 only when the vhost serves TLS" =
         !(fires {
           nginx.enable = true;
-          metrics.listenAddress = "127.0.0.1:443";
+          metrics.ipAddress = "127.0.0.1";
+          metrics.port = 443;
         })
         && firesWith { services.nginx.virtualHosts."victoria-stack".forceSSL = true; } {
           nginx.enable = true;
-          metrics.listenAddress = "127.0.0.1:443";
+          metrics.ipAddress = "127.0.0.1";
+          metrics.port = 443;
         };
-      "nginx off: port 80 is free" = !(fires { metrics.listenAddress = "127.0.0.1:80"; });
+      "nginx off: port 80 is free" =
+        !(fires {
+          metrics.ipAddress = "127.0.0.1";
+          metrics.port = 80;
+        });
     };
 
   # For real, with wildcard listen addresses on the database, its MCP server and
@@ -467,16 +526,20 @@ in
       services.victoriaStack = {
         metrics = {
           enable = true;
-          listenAddress = ":4201";
-          insert.listenAddress = ":4209";
+          ipAddress = "0.0.0.0";
+          port = 4201;
+          insert.ipAddress = "0.0.0.0";
+          insert.port = 4209;
           mcp = {
             enable = true;
-            listenAddress = ":4215";
+            ipAddress = "0.0.0.0";
+            port = 4215;
           };
           selfMonitoring.interval = "5s";
         };
         vmauth = {
-          listenAddress = ":4204";
+          ipAddress = "0.0.0.0";
+          port = 4204;
           adminPasswordFile = "${adminPasswordFixture}";
         };
         nginx.enable = true;

@@ -49,6 +49,38 @@ let
       inherit description;
     };
 
+  # The two options of every single-address listener: a bare address and a port,
+  # never one `host:port` string (docs/decisions/0041). `subject` is what
+  # listens; `extra` is appended to the address option's text.
+  mkBindOptions =
+    {
+      subject,
+      defaultPort,
+      defaultIp ? "127.0.0.1",
+      extra ? "",
+    }:
+    {
+      ipAddress = mkOption {
+        type = types.str;
+        default = defaultIp;
+        example = "192.0.2.23";
+        description = ''
+          Address ${subject} binds: a bare address, not `host:port` (the port is
+          `port`). `0.0.0.0` listens on every IPv4 interface, `::` on every IPv6 one.
+          An IPv6 address is bracketed automatically and the unit is started with
+          `-enableTCP6`, which the binary needs to bind IPv6 at all (an
+          operator-supplied `-enableTCP6` in `extraFlags` is not repeated).
+        ''
+        + extra;
+      };
+
+      port = mkOption {
+        type = types.ints.between 1 65535;
+        default = defaultPort;
+        description = "Port ${subject} binds.";
+      };
+    };
+
   # Same two options on all 4 services whose binary has the -pushmetrics.*
   # flags (metrics, logs, traces, vmauth) -- see self-monitoring.nix.
   mkSelfMonitoringOptions = pusher: {
@@ -61,7 +93,7 @@ let
       description = ''
         Whether ${pusher} pushes its own `/metrics` page into the local
         VictoriaMetrics instance. The push goes straight to vminsert's address
-        (`metrics.insert.listenAddress`, tenant 0), not through vmauth.
+        (`metrics.insert.ipAddress` and `.port`, tenant 0), not through vmauth.
 
         - On by default whenever `services.victoriaStack.metrics.enable` is
           true (there is then a database to push into).
@@ -143,8 +175,8 @@ let
     client holding a valid token, so open it only where that is intended, or
     restrict it with your own firewall rules instead. It does not change the
     address the ${kind} listener binds; the data listener
-    (`listenAddress`) and the pages listener (`internalListenAddress`) are
-    never opened.
+    (`ipAddress` and `port`) and the pages listener (`pages`) are never
+    opened.
   '';
 
   # The options of one syslog listener (docs/decisions/0031, 0036). The slots
@@ -283,13 +315,13 @@ let
   mkStorageServiceOptions =
     {
       name, # "victoriametrics" | "victorialogs" | "victoriatraces"
-      defaultListenAddress,
+      defaultPort,
       defaultMcpPort,
       binaryName,
       # Which process an option's text names, where the service is not one
       # binary (the metrics cluster). Every key defaults to `binaryName`, so
       # logs and traces read as before. data: dataDir, retention, snapshots;
-      # listen: listenAddress; flags: extraFlags; running: "a running <this>"
+      # listen: ipAddress and port; flags: extraFlags; running: "a running <this>"
       # in startupTimeout; each: who pushes in selfMonitoring.
       processNames ? { },
       # Each binary's own default when retentionPeriod is omitted, confirmed
@@ -398,31 +430,15 @@ let
         '';
       };
 
-      listenAddress = mkOption {
-        type = types.str;
-        default = defaultListenAddress;
-        description = ''
-          Address ${names.listen} listens on. Defaults to loopback-only --
-          `services.victoriaStack.vmauth` is the sanctioned way to reach it
-          from outside this host. Override to `0.0.0.0:<port>` to bypass
-          vmauth entirely and expose it directly, if that's deliberately
-          what you want. An IPv6 address (`[::1]:4201`) works: the unit is
-          then started with `-enableTCP6`, which the binary needs to bind
-          IPv6 at all (an operator-supplied `-enableTCP6` in `extraFlags` is
-          not repeated). `:port` binds IPv4 only without that flag.
-        ''
-        + clusterNote.listenAddress or "";
-      };
-
       effectiveUrl = mkOption {
         type = types.str;
         internal = true;
         description = ''
           Internal: the base URL consumers (vmauth's routes and the
           self-monitoring push) actually connect to for this backend; Grafana,
-          the MCP servers and nginx dial `vmauth.listenAddress` instead.
-          `http://` plus `listenAddress` today, with a wildcard address
-          (`:port`, `0.0.0.0:port`, `[::]:port`) mapped to loopback because it
+          the MCP servers and nginx dial `vmauth.ipAddress` and `vmauth.port` instead.
+          `http://` plus `ipAddress:port` today, with a wildcard address
+          (`0.0.0.0`, `::`) mapped to loopback because it
           is not something to connect to (set via mkDefault in
           storage-common.nix), funneled through one
           option specifically so that external/remote-backend support
@@ -532,6 +548,18 @@ let
         '';
       };
 
+    }
+    // mkBindOptions {
+      subject = names.listen;
+      inherit defaultPort;
+      extra = ''
+
+        Defaults to loopback-only -- `services.victoriaStack.vmauth` is the
+        sanctioned way to reach it from outside this host. Set `0.0.0.0` to
+        bypass vmauth entirely and expose it directly, if that is deliberately
+        what you want.
+      ''
+      + clusterNote.address or "";
     }
     // lib.optionalAttrs supportsSyslog {
       syslog = {
@@ -722,50 +750,55 @@ let
           default = false;
           description = ''
             Silences the evaluation warning that the MCP server listens beyond
-            loopback with no authentication (see `listenAddress`). Set it once
+            loopback with no authentication (see `ipAddress`). Set it once
             you have confirmed that a firewall or a trusted network restricts
             who can reach the port; same idea as `suppressDynamicUserWarning`
             (docs/decisions/0009-dynamicuser-warning-not-assertion.md).
           '';
         };
 
-        listenAddress = mkOption {
-          type = types.str;
-          default = "127.0.0.1:${toString defaultMcpPort}";
-          description = ''
-            Address the MCP server listens on. Defaults to loopback-only
-            (reach it via `services.victoriaStack.vmauth`'s own `/mcp/*`
-            routing); override to expose it directly if you really want
-            that. Requires this service's own `enable = true` -- there is
-            nothing for the MCP server to proxy to otherwise (see
-            docs/decisions/0002-opt-in-everything.md). The MCP server also
-            requires `vmauth.enable = true`: it reaches its backend only
-            through vmauth.
+        inherit
+          (mkBindOptions {
+            subject = "the MCP server";
+            defaultPort = defaultMcpPort;
+            extra = ''
 
-            The MCP server has no authentication of its own (a session and the
-            tool list are open to anyone who can reach the port; every tool
-            call needs a valid token, see below), so an address beyond
-            loopback warns (silence it with
-            `suppressExposureWarning`). The port must be 1024 or above: the unit has no capability to bind a privileged port.
+              Defaults to loopback-only
+              (reach it via `services.victoriaStack.vmauth`'s own `/mcp/*`
+              routing); override to expose it directly if you really want
+              that. Requires this service's own `enable = true` -- there is
+              nothing for the MCP server to proxy to otherwise (see
+              docs/decisions/0002-opt-in-everything.md). The MCP server also
+              requires `vmauth.enable = true`: it reaches its backend only
+              through vmauth.
 
-            The MCP servers forward the caller's own
-            `Authorization` header to vmauth's read tier, so the caller's
-            token tier, backend scope and the closed endpoint allow-list
-            (docs/decisions/0021) apply to every tool call. A tool whose
-            backend endpoint is outside that list fails with vmauth's
-            `400 missing route`; the module hides the ones that always do
-            (`alerts`, `rules`, `prettify_query`, `metric_statistics`). A request without a valid token (for
-            example one sent straight to this listener) is answered with
-            vmauth's 401 by the tool call.
+              The MCP server has no authentication of its own (a session and the
+              tool list are open to anyone who can reach the port; every tool
+              call needs a valid token, see below), so an address beyond
+              loopback warns (silence it with
+              `suppressExposureWarning`). The port must be 1024 or above: the unit has no capability to bind a privileged port.
 
-            When reached through vmauth (e.g. `/mcp/metrics`,
-            `/mcp/logs`, `/mcp/traces`): request it with NO trailing
-            slash -- vmauth strips exactly 2 path parts before
-            forwarding, which only lands on the MCP binary's own fixed
-            `/mcp` path (not `/mcp/`) when the original request has none
-            either.
-          '';
-        };
+              The MCP servers forward the caller's own
+              `Authorization` header to vmauth's read tier, so the caller's
+              token tier, backend scope and the closed endpoint allow-list
+              (docs/decisions/0021) apply to every tool call. A tool whose
+              backend endpoint is outside that list fails with vmauth's
+              `400 missing route`; the module hides the ones that always do
+              (`alerts`, `rules`, `prettify_query`, `metric_statistics`). A request without a valid token (for
+              example one sent straight to this listener) is answered with
+              vmauth's 401 by the tool call.
+
+              When reached through vmauth (e.g. `/mcp/metrics`,
+              `/mcp/logs`, `/mcp/traces`): request it with NO trailing
+              slash -- vmauth strips exactly 2 path parts before
+              forwarding, which only lands on the MCP binary's own fixed
+              `/mcp` path (not `/mcp/`) when the original request has none
+              either.
+            '';
+          })
+          ipAddress
+          port
+          ;
 
         logLevel = mkOption {
           type = types.nullOr (
@@ -856,7 +889,7 @@ in
         '';
         # docs/decisions/0017: sequential 4201-4207 scheme, an explicit
         # operator decision, not any binary's own upstream default.
-        defaultListenAddress = "127.0.0.1:4201";
+        defaultPort = 4201;
         defaultMcpPort = 4205;
         retentionPeriodNullBehavior = "a 1 month default for vmstorage, NOT unbounded";
         packageDescription = ''
@@ -868,11 +901,11 @@ in
           the default of `vmauth.package`.
         '';
         clusterNote = {
-          listenAddress = ''
+          address = ''
 
             This is the READ API (vmselect). The write API is
-            `insert.listenAddress`; vmstorage's own HTTP address is
-            `storage.listenAddress`.
+            `insert.ipAddress` and `insert.port`; vmstorage's own HTTP address is
+            `storage.ipAddress` and `storage.port`.
           '';
           extraFlags = ''
 
@@ -897,7 +930,7 @@ in
           internal = true;
           description = ''
             Internal: the base URL of the read API, vmselect (`http://` plus
-            `listenAddress`, a wildcard address mapped to loopback; equals
+            `ipAddress` and `port`, a wildcard address mapped to loopback; equals
             `effectiveUrl`). A consumer adds `/select/<accountID>/prometheus`.
           '';
         };
@@ -907,23 +940,26 @@ in
           internal = true;
           description = ''
             Internal: the base URL of the write API, vminsert
-            (`insert.listenAddress`); a consumer adds `/insert/<accountID>`.
+            (`insert.ipAddress` and `insert.port`); a consumer adds `/insert/<accountID>`.
           '';
         };
 
         insert = {
-          listenAddress = mkOption {
-            type = types.str;
-            default = "127.0.0.1:4209";
-            description = ''
-              Address vminsert, the write API of the cluster, listens on. Same
-              rules as `listenAddress` (loopback by default, an IPv6 address
-              starts the process with `-enableTCP6`). The two internal ports
-              between the processes are fixed on loopback (127.0.0.1:4211 for
-              vminsert's store, 127.0.0.1:4212 for vmselect's) and checked against
-              every other listener.
-            '';
-          };
+          inherit
+            (mkBindOptions {
+              subject = "vminsert, the write API of the cluster,";
+              defaultPort = 4209;
+              extra = ''
+
+                Loopback by default. The two internal ports between the processes
+                are fixed on loopback (127.0.0.1:4211 for vminsert's store,
+                127.0.0.1:4212 for vmselect's) and checked against every other
+                listener.
+              '';
+            })
+            ipAddress
+            port
+            ;
 
           extraFlags = mkOption {
             type = types.listOf types.str;
@@ -939,15 +975,14 @@ in
         };
 
         storage = {
-          listenAddress = mkOption {
-            type = types.str;
-            default = "127.0.0.1:4210";
-            description = ''
-              Address vmstorage's own HTTP server listens on (health, snapshots),
-              not the data path between the processes. Same rules as
-              `listenAddress`.
-            '';
-          };
+          inherit
+            (mkBindOptions {
+              subject = "vmstorage's own HTTP server (health, snapshots, not the data path between the processes)";
+              defaultPort = 4210;
+            })
+            ipAddress
+            port
+            ;
 
           extraFlags = mkOption {
             type = types.listOf types.str;
@@ -971,7 +1006,7 @@ in
     logs = mkStorageServiceOptions {
       name = "victorialogs";
       binaryName = "victoria-logs";
-      defaultListenAddress = "127.0.0.1:4202";
+      defaultPort = 4202;
       defaultMcpPort = 4206;
       retentionPeriodNullBehavior = "a 7 day default for this binary, NOT unbounded";
       supportsDiskRetention = true;
@@ -981,7 +1016,7 @@ in
     traces = mkStorageServiceOptions {
       name = "victoriatraces";
       binaryName = "victoria-traces";
-      defaultListenAddress = "127.0.0.1:4203";
+      defaultPort = 4203;
       defaultMcpPort = 4207;
       retentionPeriodNullBehavior = "a 7 day default for this binary, NOT unbounded";
       supportsDiskRetention = true;
@@ -1091,26 +1126,33 @@ in
 
       package = mkPackageOption' "The package whose `bin/vmauth` is used. Defaults (via mkDefault) to this flake's own cluster package, the same derivation as the default of `metrics.package` (vmauth is built from the same `-cluster` tag, so the two cannot skew); any package with `bin/vmauth` at version 1.138.0 or newer works, for example `pkgs.victoriametrics` -- see docs/decisions/0007-package-override-options.md and 0033.";
 
-      listenAddress = mkOption {
-        type = types.str;
-        default = "127.0.0.1:4204"; # docs/decisions/0017
-        description = ''
-          The internal data listener: nginx and local callers reach vmauth
-          here. Public write doors are separate listeners (`https`, `http`).
-          Never serves vmauth's own diagnostic pages (see `internalListenAddress`).
-        '';
-      };
+      # The internal data listener: nginx and local callers reach vmauth here.
+      inherit
+        (mkBindOptions {
+          subject = "the internal data listener of vmauth";
+          defaultPort = 4204; # docs/decisions/0017
+          extra = ''
 
-      internalListenAddress = mkOption {
-        type = types.str;
-        default = "127.0.0.1:4208"; # next free number after 4201-4207, docs/decisions/0017
-        description = ''
-          Address of the loopback-only listener that serves vmauth's OWN pages:
-          `/health`, `/metrics`, `/flags`, `/debug/pprof/` and `/-/reload`
-          (`-httpInternalListenAddr`). No data listener -- the internal one or
-          the public `https`/`http` doors -- serves them, so a public door never
-          exposes vmauth's statistics, flags or profiler. Keep it on loopback
-          (an address that is not loopback exposes them again).
+            nginx and local callers reach vmauth here. Public write doors are
+            separate listeners (`https`, `http`). Never serves vmauth's own
+            diagnostic pages (see `pages`).
+          '';
+        })
+        ipAddress
+        port
+        ;
+
+      # The listener that serves vmauth's own pages (docs/decisions/0027).
+      pages = mkBindOptions {
+        subject = "the listener that serves vmauth's OWN pages";
+        defaultPort = 4208; # next free number after 4201-4207, docs/decisions/0017
+        extra = ''
+
+          The pages are `/health`, `/metrics`, `/flags`, `/debug/pprof/` and
+          `/-/reload` (`-httpInternalListenAddr`). No data listener -- the
+          internal one or the public `https`/`http` doors -- serves them, so a
+          public door never exposes vmauth's statistics, flags or profiler. Keep
+          it on loopback (an address that is not loopback exposes them again).
         '';
       };
 
@@ -1177,7 +1219,7 @@ in
         '';
       };
 
-      # Public write doors (docs/decisions/0025). `listenAddress` above stays
+      # Public write doors (docs/decisions/0025). `ipAddress`/`port` above stay
       # the internal plain listener nginx and local callers use; these are
       # additional listeners on the same vmauth process. They share vmauth's
       # one routing/auth config, so they ALSO accept reads (still behind
@@ -1302,8 +1344,8 @@ in
           `-httpListenAddr*` / `-httpInternalListenAddr*` (the module owns the
           listeners; its `-tls*` arrays are positional with them). The module's
           readiness check and self-push use plain http on the known address and
-          path. For TLS use `https`, for listeners `listenAddress`,
-          `internalListenAddress`, `https` and `http`, and put nginx in front
+          path. For TLS use `https`, for listeners `ipAddress`/`port`,
+          `pages`, `https` and `http`, and put nginx in front
           for a path prefix or extra auth.
         '';
       };

@@ -667,7 +667,8 @@ in
               logs.enable = true;
               traces.enable = true;
               grafana.enable = true;
-              vmauth.listenAddress = "0.0.0.0:4999";
+              vmauth.ipAddress = "0.0.0.0";
+              vmauth.port = 4999;
             };
           };
           urls = map (d: d.url) evaluated.config.services.grafana.provision.datasources.settings.datasources;

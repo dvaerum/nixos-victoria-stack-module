@@ -142,7 +142,8 @@ services.victoriaStack.vmauth = {
     keyFile = "/run/secrets/gateway-key.pem";
   };
   http.enable = true;             # optional plain door; ipAddress = "127.0.0.1"
-                                  # makes it a target for `tailscale serve`
+                                  # makes it a target for `tailscale serve`;
+                                  # a list ([ "127.0.0.1" "192.0.2.23" ]) binds each
 };
 ```
 
@@ -428,6 +429,15 @@ The collector takes over a few things; everything else on those services stays y
 
 What changed incompatibly, and what to do:
 
+- **Every listener is an `ipAddress` and a `port`**
+  ([0041](./docs/decisions/0041-listeners-are-ip-address-and-port.md)): the
+  `listenAddress = "host:port"` options are gone, with no compatibility shim.
+  Write `ipAddress = "127.0.0.1"; port = 4201;` instead, on `metrics`,
+  `metrics.insert`, `metrics.storage`, `logs`, `traces`, the three `mcp` blocks
+  and `vmauth` (`internalListenAddress` became `pages.ipAddress` and
+  `pages.port`). The address is bare (an IPv6 address needs no brackets) and a
+  wildcard is `0.0.0.0` or `::`; the forms `:4201`, `[::]:4201` and `unix:` are
+  gone. `vmauth.https.ipAddress` and `vmauth.http.ipAddress` also take a list.
 - **Metrics is a cluster**
   ([0033](./docs/decisions/0033-metrics-cluster-replaces-single-node.md)):
   `victoriametrics.service` is replaced by `vmstorage`, `vminsert` and `vmselect`
@@ -438,9 +448,9 @@ What changed incompatibly, and what to do:
   `extraFlags` is per process (`insert.extraFlags`, `storage.extraFlags`).
 - **Ports renumbered** ([0017](./docs/decisions/0017-port-renumbering.md)):
   services now default to `:4201`-`:4212` (see
-  [`docs/architecture.md`](./docs/architecture.md); `:4208` is vmauth's internal
+  [`docs/architecture.md`](./docs/architecture.md); `:4208` is vmauth's pages
   listener). Check firewalls and anything that dialled
-  `:8428`/`:9428`/`:10428`/`:8880`, or pin the old ports through each `listenAddress`.
+  `:8428`/`:9428`/`:10428`/`:8880`, or pin the old ports through each `port`.
 - **Writes no longer go through nginx**
   ([0025](./docs/decisions/0025-vmauth-public-write-doors.md)): point collectors'
   `writeEndpoint` at vmauth's own door (`vmauth.https` or `vmauth.http`).

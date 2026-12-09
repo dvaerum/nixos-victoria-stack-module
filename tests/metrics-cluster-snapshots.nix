@@ -46,8 +46,10 @@ let
       schedule = "hourly";
       maxAge = "7d";
     };
-    storage.listenAddress = "[::1]:4210";
-    insert.listenAddress = "[::1]:4209";
+    storage.ipAddress = "::1";
+    storage.port = 4210;
+    insert.ipAddress = "::1";
+    insert.port = 4209;
   } { };
   snapshotsForever = clusterStack {
     snapshots = {
@@ -57,7 +59,8 @@ let
   } { };
   snapshotsWildcard = clusterStack {
     snapshots.enable = true;
-    storage.listenAddress = ":4210";
+    storage.ipAddress = "0.0.0.0";
+    storage.port = 4210;
   } { };
   snapshotsOff = clusterStack { } { };
 
@@ -90,7 +93,8 @@ let
   fullCustom =
     clusterStack
       {
-        insert.listenAddress = ":4209";
+        insert.ipAddress = "0.0.0.0";
+        insert.port = 4209;
       }
       {
         logs.enable = true;
@@ -131,9 +135,9 @@ in
       && !(snapshotsOn.systemd.timers ? "victoriametrics-snapshot");
     "ExecStart POSTs vmstorage's create endpoint" =
       exec snapshotsOn "vmstorage-snapshot" == curlLine "http://127.0.0.1:4210/snapshot/create";
-    "storage.listenAddress follows (IPv6)" =
+    "storage.ipAddress follows (IPv6)" =
       exec snapshotsCustom "vmstorage-snapshot" == curlLine "http://[::1]:4210/snapshot/create";
-    "a wildcard storage.listenAddress is dialled on loopback" =
+    "a wildcard storage.ipAddress is dialled on loopback" =
       exec snapshotsWildcard "vmstorage-snapshot" == curlLine "http://127.0.0.1:4210/snapshot/create";
     "skipped, not failed, while vmstorage is not active" =
       (sc snapshotsOn "vmstorage-snapshot").ExecCondition

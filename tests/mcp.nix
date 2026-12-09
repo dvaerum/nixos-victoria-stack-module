@@ -880,9 +880,9 @@ in
           )
           assert code == "400", f"/mcp/{route} must be vmauth's 400 (no such route), got {code!r}"
 
-      # The MCP servers' own listenAddress stay loopback-only by default
+      # The MCP servers' own ipAddress stays loopback-only by default
       # -- not directly reachable from outside without vmauth routing or
-      # an explicit listenAddress override (checked separately below).
+      # an explicit ipAddress override (checked separately below).
       machine.wait_for_open_port(4205)
       machine.wait_for_open_port(4206)
       machine.wait_for_open_port(4207)
@@ -910,8 +910,14 @@ in
         }).config;
       env = cfg: unit: cfg.systemd.services.${unit}.environment;
       default = evalMcp { };
-      moved = evalMcp { vmauth.listenAddress = "127.0.0.1:4300"; };
-      wildcard = evalMcp { vmauth.listenAddress = "0.0.0.0:4301"; };
+      moved = evalMcp {
+        vmauth.ipAddress = "127.0.0.1";
+        vmauth.port = 4300;
+      };
+      wildcard = evalMcp {
+        vmauth.ipAddress = "0.0.0.0";
+        vmauth.port = 4301;
+      };
       overridden = evalMcp {
         metrics.effectiveUrl = lib.mkForce "http://victoria-stack-test.example.invalid:9999";
       };
@@ -928,7 +934,7 @@ in
         metricsEnv.VM_INSTANCE_ENTRYPOINT == "http://127.0.0.1:4204/metrics";
       "logs entrypoint is vmauth plus /logs" =
         logsEnv.VL_INSTANCE_ENTRYPOINT == "http://127.0.0.1:4204/logs";
-      "the entrypoint follows vmauth.listenAddress" =
+      "the entrypoint follows vmauth.{ipAddress,port}" =
         (env moved "mcp-victoriametrics").VM_INSTANCE_ENTRYPOINT == "http://127.0.0.1:4300/metrics"
         && (env moved "mcp-victorialogs").VL_INSTANCE_ENTRYPOINT == "http://127.0.0.1:4300/logs";
       "a wildcard vmauth address is dialled on loopback" =
@@ -939,7 +945,7 @@ in
         (tracesEnv.MCP_PASSTHROUGH_HEADERS or null) == "Authorization";
       "traces entrypoint is vmauth plus /traces" =
         tracesEnv.VT_INSTANCE_ENTRYPOINT == "http://127.0.0.1:4204/traces";
-      "the traces entrypoint follows vmauth.listenAddress" =
+      "the traces entrypoint follows vmauth.{ipAddress,port}" =
         (env moved "mcp-victoriatraces").VT_INSTANCE_ENTRYPOINT == "http://127.0.0.1:4300/traces";
       "a wildcard vmauth address is dialled on loopback for traces" =
         (env wildcard "mcp-victoriatraces").VT_INSTANCE_ENTRYPOINT == "http://127.0.0.1:4301/traces";
@@ -1064,7 +1070,7 @@ in
       throw "MCP units not ordered after their backend: ${builtins.toJSON missing}"
   );
 
-  # An MCP listenAddress beyond loopback binds there (the exposure the warning
+  # An MCP ipAddress beyond loopback binds there (the exposure the warning
   # is about; no MCP server runs without vmauth, docs/decisions/0023).
   mcp-binds-a-wildcard-listen-address = pkgs.testers.nixosTest {
     name = "victoria-stack-mcp-wildcard-listen-address";
@@ -1078,7 +1084,8 @@ in
         traces.enable = true;
         traces.mcp = {
           enable = true;
-          listenAddress = "0.0.0.0:4207";
+          ipAddress = "0.0.0.0";
+          port = 4207;
         };
         vmauth.adminPasswordFile = "${pkgs.writeText "mcp-test-admin-password" "mcp-test-admin-password-value"}";
       };
@@ -1103,26 +1110,22 @@ in
       (
         let
           execStartPost =
-            listenAddress:
+            ipAddress:
             (evalWith {
               services.victoriaStack.metrics = {
                 enable = true;
                 mcp = {
                   enable = true;
-                  inherit listenAddress;
+                  inherit ipAddress;
+                  port = 19997;
                 };
               };
             }).config.systemd.services.mcp-victoriametrics.serviceConfig.ExecStartPost;
           checks = {
-            "IPv4 wildcard" = lib.hasInfix "http://127.0.0.1:19997/health/readiness" (
-              execStartPost "0.0.0.0:19997"
-            );
-            "IPv6 wildcard" = lib.hasInfix "http://127.0.0.1:19997/health/readiness" (
-              execStartPost "[::]:19997"
-            );
-            "bare :port" = lib.hasInfix "http://127.0.0.1:19997/health/readiness" (execStartPost ":19997");
+            "IPv4 wildcard" = lib.hasInfix "http://127.0.0.1:19997/health/readiness" (execStartPost "0.0.0.0");
+            "IPv6 wildcard" = lib.hasInfix "http://127.0.0.1:19997/health/readiness" (execStartPost "::");
             "specific address is probed as-is" = lib.hasInfix "http://10.1.2.3:19997/health/readiness" (
-              execStartPost "10.1.2.3:19997"
+              execStartPost "10.1.2.3"
             );
           };
           failed = lib.filterAttrs (_: ok: !ok) checks;
@@ -1175,7 +1178,7 @@ in
           throw "mcp start timeouts wrong for: ${builtins.toJSON (builtins.attrNames failed)}"
       );
 
-  # MCP's listenAddress left at its loopback default: the unit must come up
+  # MCP's ipAddress left at its loopback default: the unit must come up
   # cleanly and stay loopback-only -- no crash loop, no surprise wildcard bind.
   mcp-stays-loopback-by-default = pkgs.testers.nixosTest {
     name = "victoria-stack-mcp-loopback-default";
@@ -1259,12 +1262,27 @@ in
         }).config;
       ours = lib.filter (lib.hasInfix "services.victoriaStack");
       warningsOf = svc: mcp: ours (eval svc mcp).warnings;
-      warns = svc: addr: lib.length (warningsOf svc { listenAddress = addr; }) == 1;
-      quiet = svc: addr: warningsOf svc { listenAddress = addr; } == [ ];
+      warns =
+        svc: ip:
+        lib.length (
+          warningsOf svc {
+            ipAddress = ip;
+            port = 4300;
+          }
+        ) == 1;
+      quiet =
+        svc: ip:
+        warningsOf svc {
+          ipAddress = ip;
+          port = 4300;
+        } == [ ];
       lowPort =
-        svc: addr:
-        lib.any (a: !a.assertion && lib.hasInfix "${svc}.mcp.listenAddress" a.message)
-          (eval svc { listenAddress = addr; }).assertions;
+        svc: ip: port:
+        lib.any (a: !a.assertion && lib.hasInfix "${svc}.mcp.port (${toString port})" a.message)
+          (eval svc {
+            ipAddress = ip;
+            inherit port;
+          }).assertions;
       perSvc =
         f:
         lib.all f [
@@ -1276,45 +1294,51 @@ in
         (evalWith {
           services.victoriaStack.logs = {
             enable = true;
-            mcp.listenAddress = "0.0.0.0:80";
+            mcp.ipAddress = "0.0.0.0";
+            mcp.port = 80;
           };
         }).config;
     in
     mkTableCheck "mcp-exposure-warning-and-low-port-assertion" {
-      "0.0.0.0:PORT warns" = perSvc (s: warns s "0.0.0.0:4300");
-      ":PORT warns" = perSvc (s: warns s ":4300");
-      "[::]:PORT warns" = perSvc (s: warns s "[::]:4300");
-      "LAN-style address warns" = perSvc (s: warns s "192.0.2.10:4300");
-      "a hostname warns" = perSvc (s: warns s "mcp.example.test:4300");
-      "127.0.0.1 is quiet" = perSvc (s: quiet s "127.0.0.1:4300");
-      "127.0.0.2 is quiet" = perSvc (s: quiet s "127.0.0.2:4300");
-      "localhost is quiet" = perSvc (s: quiet s "localhost:4300");
-      "[::1] is quiet" = perSvc (s: quiet s "[::1]:4300");
+      "the IPv4 wildcard warns" = perSvc (s: warns s "0.0.0.0");
+      "the IPv6 wildcard warns" = perSvc (s: warns s "::");
+      "LAN-style address warns" = perSvc (s: warns s "192.0.2.10");
+      "a hostname warns" = perSvc (s: warns s "mcp.example.test");
+      "127.0.0.1 is quiet" = perSvc (s: quiet s "127.0.0.1");
+      "127.0.0.2 is quiet" = perSvc (s: quiet s "127.0.0.2");
+      "localhost is quiet" = perSvc (s: quiet s "localhost");
+      "::1 is quiet" = perSvc (s: quiet s "::1");
       "the default is quiet" = perSvc (s: warningsOf s { } == [ ]);
       "suppress silences it" = perSvc (
         s:
         warningsOf s {
-          listenAddress = "0.0.0.0:4300";
+          ipAddress = "0.0.0.0";
+          port = 4300;
           suppressExposureWarning = true;
         } == [ ]
       );
       "the warning names option, value, vmauth route and the suppress option" =
         let
-          w = lib.concatStrings (warningsOf "logs" { listenAddress = "0.0.0.0:4300"; });
+          w = lib.concatStrings (
+            warningsOf "logs" {
+              ipAddress = "0.0.0.0";
+              port = 4300;
+            }
+          );
         in
         lib.all (n: lib.hasInfix n w) [
-          "logs.mcp.listenAddress"
-          "0.0.0.0:4300"
+          "logs.mcp.ipAddress"
+          "0.0.0.0"
           "/mcp/logs"
           "logs.mcp.suppressExposureWarning"
         ];
       "disabled MCP gives no warning" = ours disabledLogs.warnings == [ ];
-      "port 1 is rejected" = perSvc (s: lowPort s "127.0.0.1:1");
-      "port 80 on the wildcard is rejected" = perSvc (s: lowPort s "0.0.0.0:80");
-      "port 1023 is rejected" = perSvc (s: lowPort s "127.0.0.1:1023");
-      "port 1024 is accepted" = perSvc (s: !lowPort s "127.0.0.1:1024");
-      "the default port is accepted" = perSvc (s: !lowPort s "127.0.0.1:4205");
+      "port 1 is rejected" = perSvc (s: lowPort s "127.0.0.1" 1);
+      "port 80 on the wildcard is rejected" = perSvc (s: lowPort s "0.0.0.0" 80);
+      "port 1023 is rejected" = perSvc (s: lowPort s "127.0.0.1" 1023);
+      "port 1024 is accepted" = perSvc (s: !lowPort s "127.0.0.1" 1024);
+      "the default port is accepted" = perSvc (s: !lowPort s "127.0.0.1" 4205);
       "a disabled MCP service is not asserted" =
-        !lib.any (a: !a.assertion && lib.hasInfix "mcp.listenAddress" a.message) disabledLogs.assertions;
+        !lib.any (a: !a.assertion && lib.hasInfix "mcp.port" a.message) disabledLogs.assertions;
     };
 }

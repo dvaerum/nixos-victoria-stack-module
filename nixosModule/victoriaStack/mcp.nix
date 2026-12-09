@@ -22,7 +22,7 @@ let
   # (MCP_PASSTHROUGH_HEADERS), so vmauth stays the one authority: token tier,
   # closed allow-list, backend scope (docs/decisions/0023). The MCP unit holds
   # no credential and logs none.
-  vmauthUrl = "http://${listen.connectAddr topCfg.vmauth.listenAddress}";
+  vmauthUrl = "http://${listen.connectAddr (listen.bind topCfg.vmauth)}";
 
   mkMcpService =
     {
@@ -70,7 +70,7 @@ let
               "${envPrefix}_INSTANCE_ENTRYPOINT" = "${vmauthUrl}/${vmauthPrefix}";
               MCP_PASSTHROUGH_HEADERS = "Authorization";
               MCP_SERVER_MODE = "http";
-              MCP_LISTEN_ADDR = serviceCfg.mcp.listenAddress;
+              MCP_LISTEN_ADDR = listen.bind serviceCfg.mcp;
             }
             // lib.optionalAttrs (instanceType != null) {
 
@@ -98,7 +98,7 @@ let
             ExecStartPost = readiness.command {
               unit = "mcp-victoria${name}.service";
               kind = "http";
-              target = "http://${listen.connectAddr serviceCfg.mcp.listenAddress}/health/readiness";
+              target = "http://${listen.connectAddr (listen.bind serviceCfg.mcp)}/health/readiness";
               timeout = readinessTimeout;
             };
             DynamicUser = true;

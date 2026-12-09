@@ -589,7 +589,7 @@ in
       };
       messages =
         m:
-        lib.filter (lib.hasInfix "same listenAddress") (
+        lib.filter (lib.hasInfix "same address and port") (
           lib.filter (lib.hasInfix "services.victoriaStack") (
             map (a: a.message) (
               builtins.filter (a: !a.assertion)
@@ -620,7 +620,7 @@ in
           (
             m:
             lib.hasInfix "services.victoriaStack.logs.syslog.tcp (127.0.0.1:4202)" m
-            && lib.hasInfix "services.victoriaStack.logs.listenAddress" m
+            && lib.hasInfix "services.victoriaStack.logs.{ipAddress,port}" m
           )
           (messages {
             logs.syslog.tcp = slot "127.0.0.1" 4202;
@@ -1179,7 +1179,7 @@ in
     let
       fires =
         syslog:
-        lib.any (lib.hasInfix "same listenAddress") (
+        lib.any (lib.hasInfix "same address and port") (
           map (a: a.message) (
             builtins.filter (a: !a.assertion)
               (evalWith {

@@ -92,7 +92,7 @@ in
       {
         services.victoriaStack.metrics = {
           effectiveSelectUrl = lib.mkDefault cfg.effectiveUrl;
-          effectiveInsertUrl = lib.mkDefault "http://${listen.connectAddr cfg.insert.listenAddress}";
+          effectiveInsertUrl = lib.mkDefault "http://${listen.connectAddr (listen.bind cfg.insert)}";
         };
       }
 

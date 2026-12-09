@@ -9,8 +9,8 @@ writes       collectors --------------------------> vmauth :8443 (HTTPS)  [vmaut
                             \-----------------------> vmauth :8080 (HTTP)   [vmauth.http]
 ```
 
-- `vmauth.listenAddress` stays the internal plain listener (default
-  `127.0.0.1:4204`).
+- `vmauth.ipAddress` and `vmauth.port` stay the internal plain listener (default
+  `127.0.0.1:4204`; one `host:port` option until [0041](0041-listeners-are-ip-address-and-port.md)).
 - `vmauth.https` (`ipAddress`, `port`, `certFile`+`keyFile` or `acmeCertName`)
   and `vmauth.http` (`ipAddress`, `port`) add listeners to the same vmauth
   process. `http` can be `0.0.0.0` (open), `127.0.0.1` (a target for

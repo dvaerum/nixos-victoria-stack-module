@@ -80,7 +80,7 @@ let
   # The snapshot oneshot POSTs without a key, so a flag that makes the service
   # demand one for its snapshot endpoint fails it every run.
   # `option` is the extraFlags list of the process serving the endpoint (the
-  # metrics cluster's vmstorage, not the one behind listenAddress).
+  # metrics cluster's vmstorage, not the one behind metrics.ipAddress).
   snapshotKeyFlags = {
     metrics = {
       flag = "snapshotAuthKey";
@@ -410,16 +410,18 @@ in
 
   listen-address-collision-between-two-backends-fires = mkAssertionFiresCheck {
     name = "listen-address-collision-between-two-backends-fires";
-    expectMessageSubstring = "same listenAddress";
+    expectMessageSubstring = "same address and port";
     module = {
       services.victoriaStack = {
         metrics = {
           enable = true;
-          listenAddress = "127.0.0.1:9000";
+          ipAddress = "127.0.0.1";
+          port = 9000;
         };
         logs = {
           enable = true;
-          listenAddress = "127.0.0.1:9000";
+          ipAddress = "127.0.0.1";
+          port = 9000;
         };
       };
     };
@@ -427,14 +429,16 @@ in
 
   listen-address-collision-between-mcp-and-backend-fires = mkAssertionFiresCheck {
     name = "listen-address-collision-between-mcp-and-backend-fires";
-    expectMessageSubstring = "same listenAddress";
+    expectMessageSubstring = "same address and port";
     module = {
       services.victoriaStack.metrics = {
         enable = true;
-        listenAddress = "127.0.0.1:9000";
+        ipAddress = "127.0.0.1";
+        port = 9000;
         mcp = {
           enable = true;
-          listenAddress = "127.0.0.1:9000";
+          ipAddress = "127.0.0.1";
+          port = 9000;
         };
       };
     };
@@ -448,9 +452,11 @@ in
       services.victoriaStack = {
         metrics = {
           enable = true;
-          listenAddress = "127.0.0.1:9000";
+          ipAddress = "127.0.0.1";
+          port = 9000;
         };
-        logs.listenAddress = "127.0.0.1:9000";
+        logs.ipAddress = "127.0.0.1";
+        logs.port = 9000;
       };
     };
   };
@@ -640,21 +646,22 @@ in
   };
 
   # Every address option reaches shell scripts, unit files or nginx's config,
-  # so it may hold only what a host:port holds. All options are set to one value
-  # at a time; each must be named when the value is hostile and silent when not.
-  address-options-accept-only-host-port-characters =
+  # so it may hold only what a host or an IP address holds. All options are set
+  # to one value at a time; each must be named when the value is hostile and
+  # silent when not.
+  address-options-accept-only-address-characters =
     let
-      hostPortOptions = [
-        "metrics.listenAddress"
-        "logs.listenAddress"
-        "traces.listenAddress"
-        "metrics.mcp.listenAddress"
-        "logs.mcp.listenAddress"
-        "traces.mcp.listenAddress"
-        "vmauth.listenAddress"
-        "vmauth.internalListenAddress"
-      ];
       ipOptions = [
+        "metrics.ipAddress"
+        "metrics.insert.ipAddress"
+        "metrics.storage.ipAddress"
+        "logs.ipAddress"
+        "traces.ipAddress"
+        "metrics.mcp.ipAddress"
+        "logs.mcp.ipAddress"
+        "traces.mcp.ipAddress"
+        "vmauth.ipAddress"
+        "vmauth.pages.ipAddress"
         "vmauth.https.ipAddress"
         "vmauth.http.ipAddress"
         "logs.syslog.udp.ipAddress"
@@ -671,7 +678,7 @@ in
           ++ lib.splitString "." path
         ) value;
       everything =
-        hostPort: ip:
+        ip:
         lib.foldl' lib.recursiveUpdate {
           services.victoriaStack = {
             metrics = {
@@ -704,20 +711,19 @@ in
               http.enable = true;
             };
           };
-        } (map (o: setAt o hostPort) hostPortOptions ++ map (o: setAt o ip) ipOptions);
+        } (map (o: setAt o ip) ipOptions);
       namedFor =
-        hostPort: ip:
+        ip:
         let
           failed = map (a: a.message) (
-            builtins.filter (a: !a.assertion) (testLib.evalWith (everything hostPort ip)).config.assertions
+            builtins.filter (a: !a.assertion) (testLib.evalWith (everything ip)).config.assertions
           );
         in
         o: lib.any (lib.hasInfix "services.victoriaStack.${o} = ") failed;
-      allOptions = hostPortOptions ++ ipOptions;
       verdicts =
         wantNamed: value:
         let
-          named = namedFor value value;
+          named = namedFor value;
         in
         lib.listToAttrs (
           map (
@@ -725,43 +731,42 @@ in
             lib.nameValuePair "${o} ${if wantNamed then "rejects" else "accepts"} ${builtins.toJSON value}" (
               named o == wantNamed
             )
-          ) allOptions
+          ) ipOptions
         );
       hostile = [
-        "127.0.0.1:9428;touch /tmp/PWNED"
-        "a;b:1"
-        "a b:1"
-        "a$b:1"
-        "a!b:1"
-        "a(b):1"
-        "a*b:1"
-        "a=b:1"
-        "a?b:1"
-        "a@b:1"
-        "a~b:1"
-        "a,b:1"
-        "127.0.0.1:9428 --evil"
-        "$(id):1"
-        "`id`:1"
-        "a\"b:1"
-        "a'b:1"
-        "a\\b:1"
-        "a{b}:1"
-        "a|b:1"
-        "a#b:1"
-        "a\nb:1"
-        "a&b:1"
-        "a<b>:1"
-        "a/b:1"
+        "127.0.0.1;touch /tmp/PWNED"
+        "a;b"
+        "a b"
+        "a$b"
+        "a!b"
+        "a(b)"
+        "a*b"
+        "a=b"
+        "a?b"
+        "a@b"
+        "a~b"
+        "a,b"
+        "127.0.0.1 --evil"
+        "$(id)"
+        "`id`"
+        "a\"b"
+        "a'b"
+        "a\\b"
+        "a{b}"
+        "a|b"
+        "a#b"
+        "a\nb"
+        "a&b"
+        "a<b>"
+        "a/b"
         ""
       ];
       accepted = [
-        ":4201"
-        "[::1]:4201"
-        "localhost:4201"
-        "0.0.0.0:4201"
-        "[::]:4201"
-        "127.0.0.1:4201"
+        "::1"
+        "[::1]"
+        "localhost"
+        "0.0.0.0"
+        "127.0.0.1"
         "::"
         "fe80::1%eth0"
         "host-name.example.com"
@@ -770,7 +775,7 @@ in
         map (verdicts true) hostile ++ map (verdicts false) accepted
       );
     in
-    pkgs.runCommand "address-options-accept-only-host-port-characters" { } (
+    pkgs.runCommand "address-options-accept-only-address-characters" { } (
       let
         failed = lib.filterAttrs (_: ok: !ok) checks;
       in

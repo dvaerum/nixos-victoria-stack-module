@@ -110,7 +110,7 @@ in
           # url_map regexes are written assuming "/victoria" is already
           # gone (nixosModule/victoriaStack/vmauth.nix).
           "~ ^/victoria/(${lib.concatStringsSep "|" readPrefixes})(/|$)" = {
-            proxyPass = quote "http://${listen.connectAddr topCfg.vmauth.listenAddress}";
+            proxyPass = quote "http://${listen.connectAddr (listen.bind topCfg.vmauth)}";
 
             # Mirrors vmauth's own tuning, never an independently-chosen
             # nginx default (docs/decisions/0016 -- "nginx mirrors what

@@ -22,7 +22,7 @@ let
   # datasource proxy forwards any method and path for any Viewer
   # (docs/decisions/0029). Which URL vmauth dials for each backend (effectiveUrl,
   # docs/decisions/0019) stays vmauth's business.
-  vmauthUrl = "http://${listen.connectAddr topCfg.vmauth.listenAddress}";
+  vmauthUrl = "http://${listen.connectAddr (listen.bind topCfg.vmauth)}";
 
   # LoadCredential= makes the token readable by Grafana's own user whatever
   # the source file's owner. The header value must be ONE `$__file{}`

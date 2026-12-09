@@ -19,6 +19,9 @@ ports this project invented ad hoc:
 All seven remain fully overridable via their existing `listenAddress`
 options — only the shipped defaults changed.
 
+Update: the `listenAddress` options became `ipAddress` and `port`
+([0041](0041-listeners-are-ip-address-and-port.md)); the defaults above are the ports.
+
 Update: `4208` was later taken for vmauth's internal listener
 ([0027](./0027-vmauth-builtin-pages-internal-listener.md)).
 

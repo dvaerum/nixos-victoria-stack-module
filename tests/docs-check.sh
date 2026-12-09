@@ -83,4 +83,15 @@ if grep -HnE 'dummyClientCert|-backend\.tls(CA|Cert|Key)' "${no_plan_files[@]}";
   fail "reference to a removed or misspelt name (see lines above)"
 fi
 
+# 5. The `listenAddress` / `internalListenAddress` options became `ipAddress` +
+#    `port` (docs/decisions/0041). Only the living files are held to it: the ADRs
+#    keep the names they were written with, and the README's upgrade note must
+#    name them (its snippets are evaluated by tests/docs.nix, so a stale option
+#    there still fails). The binaries' own flags (-httpListenAddr,
+#    -syslog.listenAddr) and nginx's `listenAddresses` do not match.
+mapfile -t scanned_files < <(printf '%s\n' "${living_files[@]}" | grep -v -e '^tests/docs-check.sh$' -e '^README.md$')
+if grep -HnE '(^|[^A-Za-z])(internalListenAddress|listenAddress)\b' "${scanned_files[@]}"; then
+  fail "the removed listenAddress option names appear in living files (see lines above)"
+fi
+
 exit "$failed"

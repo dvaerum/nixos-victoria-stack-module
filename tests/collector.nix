@@ -95,7 +95,8 @@ let
       services.victoriaStack = services // {
         vmauth = {
           writeTokensFile = "${tokensFile}";
-          listenAddress = "0.0.0.0:4204";
+          ipAddress = "0.0.0.0";
+          port = 4204;
         };
       };
       networking.firewall.allowedTCPPorts = [ 4204 ];
@@ -156,7 +157,8 @@ let
         vmauth = {
           writeTokensFile = "${tenantWriteTokensFixture}";
           readTokensFile = "${tenantReadTokensFixture}";
-          listenAddress = "0.0.0.0:4204";
+          ipAddress = "0.0.0.0";
+          port = 4204;
         };
       };
       networking.firewall.allowedTCPPorts = [ 4204 ];
@@ -198,19 +200,20 @@ in
       services.victoriaStack = {
         metrics.enable = true;
         vmauth.writeTokensFile = "${writeTokensFixture}";
-        # vmauth's listenAddress defaults to loopback-only (a deliberate
+        # vmauth's ipAddress defaults to loopback-only (a deliberate
         # security default, docs/architecture.md) -- a genuinely remote
         # collector (this test's whole point: two separate containers)
         # can never reach a loopback-bound vmauth at all: without this, every
         # export attempt times out with "context deadline exceeded" even though
         # ping and name resolution work.
-        vmauth.listenAddress = "0.0.0.0:4204";
+        vmauth.ipAddress = "0.0.0.0";
+        vmauth.port = 4204;
       };
       # This module never opens any firewall port itself (deliberately
       # infrastructure-agnostic, same reasoning as having no ACME/TLS
       # opinion) -- a real remote-collector deployment needs the
       # operator to open this themselves, so the test needs to too.
-      # listenAddress alone is not enough: with the default firewall still
+      # ipAddress alone is not enough: with the default firewall still
       # active the export still times out ("context deadline exceeded").
       networking.firewall.allowedTCPPorts = [ 4204 ];
     };
@@ -277,7 +280,8 @@ in
       services.victoriaStack = {
         logs.enable = true;
         vmauth.writeTokensFile = "${writeTokensFixture}";
-        vmauth.listenAddress = "0.0.0.0:4204";
+        vmauth.ipAddress = "0.0.0.0";
+        vmauth.port = 4204;
       };
       networking.firewall.allowedTCPPorts = [ 4204 ];
     };
@@ -340,7 +344,8 @@ in
         services.victoriaStack = {
           logs.enable = true;
           vmauth.writeTokensFile = "${writeTokensFixture}";
-          vmauth.listenAddress = "0.0.0.0:4204";
+          vmauth.ipAddress = "0.0.0.0";
+          vmauth.port = 4204;
         };
         networking.firewall.allowedTCPPorts = [ 4204 ];
         systemd.services.vmauth.wantedBy = lib.mkForce [ ]; # started by the test script, late
@@ -394,7 +399,8 @@ in
       services.victoriaStack = {
         traces.enable = true;
         vmauth.writeTokensFile = "${writeTokensFixture}";
-        vmauth.listenAddress = "0.0.0.0:4204";
+        vmauth.ipAddress = "0.0.0.0";
+        vmauth.port = 4204;
       };
       networking.firewall.allowedTCPPorts = [ 4204 ];
     };
@@ -463,7 +469,8 @@ in
         metrics.enable = true;
         traces.enable = true;
         vmauth.writeTokensFile = "${writeTokensFixture}";
-        vmauth.listenAddress = "0.0.0.0:4204";
+        vmauth.ipAddress = "0.0.0.0";
+        vmauth.port = 4204;
       };
       networking.firewall.allowedTCPPorts = [ 4204 ];
     };
@@ -645,7 +652,8 @@ in
         traces.enable = true;
         vmauth = {
           requireAuthForWrites = false;
-          listenAddress = "0.0.0.0:4204";
+          ipAddress = "0.0.0.0";
+          port = 4204;
         };
       };
       networking.firewall.allowedTCPPorts = [ 4204 ];
@@ -2466,7 +2474,7 @@ in
       checks = {
         "gateway: vmauth has a public HTTPS door and keeps its internal listener on loopback" =
           gateway.config.services.victoriaStack.vmauth.https.enable
-          && lib.hasPrefix "127.0.0.1:" gateway.config.services.victoriaStack.vmauth.listenAddress;
+          && gateway.config.services.victoriaStack.vmauth.ipAddress == "127.0.0.1";
         "gateway: no failed assertions" = ownFailed' gateway == [ ];
         "collectors: no failed assertions" = ownFailed' a == [ ] && ownFailed' b == [ ];
         "collectors: distinct hostType" =

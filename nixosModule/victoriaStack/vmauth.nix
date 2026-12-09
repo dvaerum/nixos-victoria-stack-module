@@ -89,6 +89,8 @@ let
     ) watchedSecrets;
   };
 
+  pagesAddr = hostPort cfg.pages.ipAddress cfg.pages.port;
+
   # Every listener in positional order: the -tls/-tlsCertFile/-tlsKeyFile
   # array flags apply to -httpListenAddr by INDEX (confirmed in vmauth's
   # source), so all four flag lists are generated from this one list with
@@ -96,7 +98,7 @@ let
   # and no -tls flags are emitted.
   listeners = [
     {
-      addr = cfg.listenAddress;
+      addr = listen.bind cfg;
       tls = false;
     }
   ]
@@ -122,7 +124,7 @@ let
       sp = listen.split addr;
     in
     sp != null && lib.toInt sp.port < 1024
-  ) (map (l: l.addr) listeners ++ [ cfg.internalListenAddress ]);
+  ) (map (l: l.addr) listeners ++ [ pagesAddr ]);
 
   # vmauth's own `headers`/`response_headers` url_map keys -- applied
   # uniformly to every entry this module builds (read, write, and MCP
@@ -164,7 +166,7 @@ let
   # stripped `/victoria`; vmauth has no subpath awareness of its own.
   #
   # Read via each backend's own effectiveUrl (docs/decisions/0019), not
-  # listenAddress. The MCP routes below dial the MCP listenAddress
+  # ipAddress/port. The MCP routes below dial the MCP address
   # directly: those units are co-located by construction.
   #
   # Curated allow-lists, NOT a blanket "/metrics/.*"-style passthrough
@@ -225,17 +227,17 @@ let
       lib.optional topCfg.metrics.mcp.enable {
         src_paths = [ "/mcp/metrics(/.*)?" ];
         drop_src_path_prefix_parts = 2;
-        url_prefix = "http://${listen.connectAddr topCfg.metrics.mcp.listenAddress}/mcp";
+        url_prefix = "http://${listen.connectAddr (listen.bind topCfg.metrics.mcp)}/mcp";
       }
       ++ lib.optional topCfg.logs.mcp.enable {
         src_paths = [ "/mcp/logs(/.*)?" ];
         drop_src_path_prefix_parts = 2;
-        url_prefix = "http://${listen.connectAddr topCfg.logs.mcp.listenAddress}/mcp";
+        url_prefix = "http://${listen.connectAddr (listen.bind topCfg.logs.mcp)}/mcp";
       }
       ++ lib.optional topCfg.traces.mcp.enable {
         src_paths = [ "/mcp/traces(/.*)?" ];
         drop_src_path_prefix_parts = 2;
-        url_prefix = "http://${listen.connectAddr topCfg.traces.mcp.listenAddress}/mcp";
+        url_prefix = "http://${listen.connectAddr (listen.bind topCfg.traces.mcp)}/mcp";
       }
     )
     ++ withExtraHeaders cfg.extraReadUrlMap;
@@ -537,7 +539,7 @@ in
     #
     # No warning for the inverse (requireAuthForWrites = true with
     # writeTokensFile unset): it is indistinguishable from never writing
-    # through vmauth (writing straight to a backend's own listenAddress),
+    # through vmauth (writing straight to a backend's own address),
     # a common legitimate setup.
     warnings =
       # A src_paths pattern that begins with a wildcard matches every path
@@ -620,7 +622,7 @@ in
         ExecStartPost = readiness.command {
           unit = "vmauth.service";
           kind = "tcp";
-          target = listen.connectAddr cfg.listenAddress;
+          target = listen.connectAddr (listen.bind cfg);
           timeout = readinessTimeout;
         };
         LoadCredential =
@@ -667,9 +669,9 @@ in
           # one. It reads the SAME -tls/-tlsCertFile/-tlsKeyFile array slot as
           # listener 0, which is why, whenever any listener uses TLS, those
           # arrays are written out in full and keep a plain first entry.
-          ++ [ (escape "-httpInternalListenAddr=${cfg.internalListenAddress}") ]
+          ++ [ (escape "-httpInternalListenAddr=${pagesAddr}") ]
           ++ listen.tcp6Flags {
-            addrs = map (l: l.addr) listeners ++ [ cfg.internalListenAddress ];
+            addrs = map (l: l.addr) listeners ++ [ pagesAddr ];
             inherit (cfg) extraFlags;
           }
           ++ lib.optionals anyTls (

@@ -63,8 +63,8 @@ let
     ) tlsFiles;
   };
   # What the module itself dials (readiness probe, snapshot call, effectiveUrl):
-  # loopback for a wildcard listenAddress (:port, 0.0.0.0:port, [::]:port).
-  bindAddr = listen.connectAddr cfg.listenAddress;
+  # loopback for a wildcard ipAddress (0.0.0.0, ::).
+  bindAddr = listen.connectAddr (listen.bind cfg);
 
   # -retentionPeriod in seconds, per the binaries' grammar (options.nix
   # durationRegex). A bare number and `M` are months of 31 days, `y` is 365
@@ -132,7 +132,7 @@ in
           });
           # docs/decisions/0019's structural seam -- consumers (vmauth, Grafana,
           # the MCP servers, the self-monitoring push) read this, never
-          # cfg.listenAddress directly.
+          # cfg.ipAddress and cfg.port directly.
           effectiveUrl = lib.mkDefault "http://${bindAddr}";
         };
       }
@@ -209,11 +209,11 @@ in
                   [
                     "${cfg.package}/bin/${binaryName}"
                     "-storageDataPath=${toString cfg.dataDir}"
-                    "-httpListenAddr=${cfg.listenAddress}"
+                    "-httpListenAddr=${listen.bind cfg}"
                   ]
                   ++ listen.tcp6Flags {
                     addrs = [
-                      cfg.listenAddress
+                      (listen.bind cfg)
                     ]
                     ++ lib.optionals supportsSyslog (syslog.listenAddrs cfg.syslog);
                     inherit (cfg) extraFlags;

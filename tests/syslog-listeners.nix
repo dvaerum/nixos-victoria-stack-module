@@ -733,8 +733,8 @@ in
       http = {
         metrics.enable = true;
       };
-      # Fires the shared listenAddress collision message.
-      collide = syslog: extra: fires syslog extra "same listenAddress";
+      # Fires the shared address-and-port collision message.
+      collide = syslog: extra: fires syslog extra "same address and port";
     in
     mkTableCheck "syslog-listeners-collisions" {
       "two tcp on one address and port" = collide {

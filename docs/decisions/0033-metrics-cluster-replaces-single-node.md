@@ -8,9 +8,9 @@ no single-node mode and no switch between the two.
 
 | Process | Option | Default | Role |
 |---|---|---|---|
-| vmselect | `metrics.listenAddress` | `127.0.0.1:4201` | read API |
-| vminsert | `metrics.insert.listenAddress` | `127.0.0.1:4209` | write API |
-| vmstorage | `metrics.storage.listenAddress` | `127.0.0.1:4210` | its own HTTP: health, snapshots |
+| vmselect | `metrics.ipAddress`, `metrics.port` | `127.0.0.1:4201` | read API |
+| vminsert | `metrics.insert.ipAddress`, `.port` | `127.0.0.1:4209` | write API |
+| vmstorage | `metrics.storage.ipAddress`, `.port` | `127.0.0.1:4210` | its own HTTP: health, snapshots |
 | vmstorage, for vminsert | fixed | `127.0.0.1:4211` | RPC |
 | vmstorage, for vmselect | fixed | `127.0.0.1:4212` | RPC |
 

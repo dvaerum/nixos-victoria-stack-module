@@ -113,11 +113,10 @@ let
         ''
     );
 
-  # Covers the wildcard forms 0.0.0.0, [::] and a bare ":<port>" (no host);
-  # the readiness probe must substitute loopback for each (isWildcard in
-  # nixosModule/victoriaStack/listen.nix). A bare ":<port>" probed as-is was
-  # a non-deterministic flake: wait4x succeeded 5/5 in one run, then timed
-  # out 20/20 in the next (IPv6-vs-IPv4 getaddrinfo() ordering).
+  # Covers the wildcard addresses 0.0.0.0 and ::; the readiness probe must
+  # substitute loopback for each (isWildcard in nixosModule/victoriaStack/listen.nix).
+  # A wildcard probed as-is was a non-deterministic flake: wait4x succeeded 5/5
+  # in one run, then timed out 20/20 in the next (IPv6-vs-IPv4 getaddrinfo() ordering).
   mkWildcardReadinessCheck =
     {
       name,
@@ -129,19 +128,15 @@ let
         ipv4 = evalWith {
           services.victoriaStack.${serviceAttr} = {
             enable = true;
-            listenAddress = "0.0.0.0:19998";
+            ipAddress = "0.0.0.0";
+            port = 19998;
           };
         };
         ipv6 = evalWith {
           services.victoriaStack.${serviceAttr} = {
             enable = true;
-            listenAddress = "[::]:19998";
-          };
-        };
-        bare = evalWith {
-          services.victoriaStack.${serviceAttr} = {
-            enable = true;
-            listenAddress = ":19998";
+            ipAddress = "::";
+            port = 19998;
           };
         };
         execStartPost =
@@ -149,18 +144,17 @@ let
         checks = {
           "IPv4 wildcard substitutes to loopback" = lib.hasInfix "127.0.0.1:19998" (execStartPost ipv4);
           "IPv6 wildcard substitutes to loopback" = lib.hasInfix "127.0.0.1:19998" (execStartPost ipv6);
-          "bare :port substitutes to loopback" = lib.hasInfix "127.0.0.1:19998" (execStartPost bare);
         };
         failed = lib.filterAttrs (_: ok: !ok) checks;
       in
       if failed == { } then
         "echo OK > $out"
       else
-        throw "${serviceName}'s wildcard-listenAddress readiness substitution broken: ${builtins.toJSON (builtins.attrNames failed)}"
+        throw "${serviceName}'s wildcard-ipAddress readiness substitution broken: ${builtins.toJSON (builtins.attrNames failed)}"
     );
 
-  # Shared check for all 3 storage services: retentionPeriod, extraFlags, and a
-  # listenAddress override all reaching ExecStart / effectiveUrl correctly.
+  # Shared check for all 3 storage services: retentionPeriod, extraFlags, and an
+  # ipAddress/port override all reaching ExecStart / effectiveUrl correctly.
   mkExecStartOptionsCheck =
     {
       name,
@@ -174,7 +168,8 @@ let
             enable = true;
             retentionPeriod = "30d";
             extraFlags = [ "-search.maxUniqueTimeseries=300000" ];
-            listenAddress = "127.0.0.1:19999";
+            ipAddress = "127.0.0.1";
+            port = 19999;
           };
         };
         execStart = evaluated.config.systemd.services.${serviceName}.serviceConfig.ExecStart;
@@ -182,9 +177,9 @@ let
         checks = {
           "retentionPeriod flag present" = lib.hasInfix "-retentionPeriod=30d" execStart;
           "extraFlags flag present" = lib.hasInfix "-search.maxUniqueTimeseries=300000" execStart;
-          "listenAddress override reaches ExecStart" =
+          "ipAddress/port override reaches ExecStart" =
             lib.hasInfix "-httpListenAddr=127.0.0.1:19999" execStart;
-          "listenAddress override reaches effectiveUrl" = effectiveUrl == "http://127.0.0.1:19999";
+          "ipAddress/port override reaches effectiveUrl" = effectiveUrl == "http://127.0.0.1:19999";
         };
         failed = lib.filterAttrs (_: ok: !ok) checks;
       in
@@ -466,14 +461,15 @@ in
         let
           evaluated = evalWith { };
           c = evaluated.config.services.victoriaStack;
+          at = o: port: o.ipAddress == "127.0.0.1" && o.port == port;
           expected = {
-            "metrics.listenAddress" = c.metrics.listenAddress == "127.0.0.1:4201";
-            "logs.listenAddress" = c.logs.listenAddress == "127.0.0.1:4202";
-            "traces.listenAddress" = c.traces.listenAddress == "127.0.0.1:4203";
-            "vmauth.listenAddress" = c.vmauth.listenAddress == "127.0.0.1:4204";
-            "metrics.mcp.listenAddress" = c.metrics.mcp.listenAddress == "127.0.0.1:4205";
-            "logs.mcp.listenAddress" = c.logs.mcp.listenAddress == "127.0.0.1:4206";
-            "traces.mcp.listenAddress" = c.traces.mcp.listenAddress == "127.0.0.1:4207";
+            "metrics" = at c.metrics 4201;
+            "logs" = at c.logs 4202;
+            "traces" = at c.traces 4203;
+            "vmauth" = at c.vmauth 4204;
+            "metrics.mcp" = at c.metrics.mcp 4205;
+            "logs.mcp" = at c.logs.mcp 4206;
+            "traces.mcp" = at c.traces.mcp 4207;
           };
           failed = lib.filterAttrs (_: ok: !ok) expected;
         in
@@ -484,7 +480,7 @@ in
       );
 
   # docs/decisions/0019's structural seam: consumers (vmauth's routes and the
-  # self-monitoring push) must read effectiveUrl, never listenAddress directly -- this is the
+  # self-monitoring push) must read effectiveUrl, never ipAddress/port directly -- this is the
   # one place a future remoteUrl feature would need to override.
   effective-url-is-internal-and-derived-from-listen-address =
     pkgs.runCommand "effective-url-is-internal-and-derived" { }
@@ -494,7 +490,7 @@ in
           opt = evaluated.options.services.victoriaStack.metrics.effectiveUrl;
           checks = {
             "marked internal (excluded from generated docs)" = opt.internal or false;
-            "derived from listenAddress by default" =
+            "derived from ipAddress and port by default" =
               evaluated.config.services.victoriaStack.metrics.effectiveUrl == "http://127.0.0.1:4201";
           };
           failed = lib.filterAttrs (_: ok: !ok) checks;
@@ -546,8 +542,8 @@ in
       echo OK > $out
     '';
 
-  # retentionPeriod, extraFlags, and a
-  # listenAddress override all reaching ExecStart / effectiveUrl correctly.
+  # retentionPeriod, extraFlags, and an
+  # ipAddress/port override all reaching ExecStart / effectiveUrl correctly.
   # Metrics' equivalent is the exec-start table in metrics-cluster-units.nix.
   logs-retention-extraoptions-listenaddress-reach-execstart = mkExecStartOptionsCheck {
     name = "logs-retention-extraoptions-listenaddress-reach-execstart";
@@ -2107,7 +2103,8 @@ in
             (evalWith {
               services.victoriaStack.metrics = {
                 enable = true;
-                listenAddress = "[::1]:4201";
+                ipAddress = "::1";
+                port = 4201;
               };
             }).config.systemd.services.vmselect.serviceConfig.ExecStartPost;
         in
@@ -2117,7 +2114,7 @@ in
           throw "readiness probe rendering wrong for: ${builtins.toJSON (builtins.attrNames failed)} (${bracketed})"
       );
 
-  # listenAddress is a plain string the operator types; the probe must receive it
+  # ipAddress is a plain string the operator types; the probe must receive it
   # as one inert argument, never as shell text: `;`, spaces, quotes, `$`, backticks
   # and the specifier `%h` all stay literal (systemd would otherwise expand `$`
   # and `%`, so those are doubled).
@@ -2129,15 +2126,16 @@ in
             (evalWith {
               services.victoriaStack.logs = {
                 enable = true;
-                listenAddress = "127.0.0.1:9428;touch /tmp/PWNED $(id) `id` \"q\" 'x' %h";
+                ipAddress = "127.0.0.1;touch /tmp/PWNED $(id) `id` \"q\" 'x' %h";
+                port = 9428;
               };
             }).config.systemd.services.victorialogs.serviceConfig.ExecStartPost;
-          expectedTail = " victorialogs.service 300 http 'http://127.0.0.1:9428;touch /tmp/PWNED $$(id) `id` \"q\" '\\''x'\\'' %%h/ping'";
+          expectedTail = " victorialogs.service 300 http 'http://127.0.0.1;touch /tmp/PWNED $$(id) `id` \"q\" '\\''x'\\'' %%h:9428/ping'";
         in
         if lib.hasSuffix expectedTail rendered then
           "echo OK > $out"
         else
-          throw "hostile listenAddress is not one escaped argument: ${rendered}"
+          throw "hostile ipAddress is not one escaped argument: ${rendered}"
       );
 
   # The same value in a real boot: nothing it contains may run. Writable by the
@@ -2150,7 +2148,7 @@ in
       imports = [ module ];
       services.victoriaStack.logs = {
         enable = true;
-        listenAddress = "127.0.0.1:9428;touch /var/lib/victorialogs/pwned $(touch /var/lib/victorialogs/pwned2) `touch /var/lib/victorialogs/pwned3`";
+        ipAddress = "127.0.0.1;touch /var/lib/victorialogs/pwned $(touch /var/lib/victorialogs/pwned2) `touch /var/lib/victorialogs/pwned3`";
       };
       systemd.services.victorialogs.wantedBy = lib.mkForce [ ];
       # The address assertion refuses this value before any unit exists; the probe
@@ -2485,25 +2483,25 @@ in
     pkgs.runCommand "execstart-escapes-systemd-specifiers" { } (
       let
         # Metrics is the cluster: extraFlags are vmselect's, the data directory
-        # and the snapshot unit are vmstorage's (whose address is storage.listenAddress).
+        # and the snapshot unit are vmstorage's (whose address is storage.ipAddress).
         units = {
           metrics = {
             flagUnit = "vmselect";
             dataUnit = "vmstorage";
             snapshotUnit = "vmstorage";
-            addressOption = "storage.listenAddress";
+            addressOption = "storage.ipAddress";
           };
           logs = {
             flagUnit = "victorialogs";
             dataUnit = "victorialogs";
             snapshotUnit = "victorialogs";
-            addressOption = "listenAddress";
+            addressOption = "ipAddress";
           };
           traces = {
             flagUnit = "victoriatraces";
             dataUnit = "victoriatraces";
             snapshotUnit = "victoriatraces";
-            addressOption = "listenAddress";
+            addressOption = "ipAddress";
           };
         };
         results = lib.mapAttrsToList (
@@ -2522,14 +2520,14 @@ in
                 services.victoriaStack.${attr} = lib.recursiveUpdate {
                   enable = true;
                   snapshots.enable = true;
-                } (lib.setAttrByPath (lib.splitString "." u.addressOption) "127.0.0.1:1%h");
+                } (lib.setAttrByPath (lib.splitString "." u.addressOption) "127.0.0.1%h");
               }).config.systemd.services."${u.snapshotUnit}-snapshot".serviceConfig.ExecStart;
           in
           {
             "${attr}: extraFlags escaped" = lib.hasInfix escaped (execStart u.flagUnit);
             "${attr}: no raw %h left" = !(lib.hasInfix "p%h" (execStart u.flagUnit));
             "${attr}: dataDir escaped" = lib.hasInfix "/data/100%%/$${x}" (execStart u.dataUnit);
-            "${attr}: snapshot URL escaped" = lib.hasInfix ":1%%h" snapshotStart;
+            "${attr}: snapshot URL escaped" = lib.hasInfix "127.0.0.1%%h" snapshotStart;
           }
         ) units;
         failed = lib.filterAttrs (_: ok: !ok) (lib.foldl' lib.mergeAttrs { } results);

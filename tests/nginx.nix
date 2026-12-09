@@ -673,7 +673,7 @@ in
   nginx-upstream-addresses-are-quoted =
     let
       upstreams =
-        vmauthAddr: grafanaAddr:
+        vmauthIp: grafanaAddr:
         let
           e = evalWith {
             services.grafana = {
@@ -687,7 +687,8 @@ in
               metrics.enable = true;
               grafana.enable = true;
               nginx.enable = true;
-              vmauth.listenAddress = vmauthAddr;
+              vmauth.ipAddress = vmauthIp;
+              vmauth.port = 4204;
             };
           };
           locs = e.config.services.nginx.virtualHosts."victoria-stack".locations;
@@ -698,15 +699,15 @@ in
           grafana = locs."/grafana/".proxyPass;
           live = locs."/grafana/api/live/".proxyPass;
         };
-      plain = upstreams "127.0.0.1:4204" "127.0.0.1";
-      hostile = upstreams "127.0.0.1:4204;touch /tmp/PWNED" "127.0.0.1;touch /tmp/PWNED";
-      quotes = upstreams ''a"b\c:4204'' ''a"b\c'';
+      plain = upstreams "127.0.0.1" "127.0.0.1";
+      hostile = upstreams "127.0.0.1;touch /tmp/PWNED" "127.0.0.1;touch /tmp/PWNED";
+      quotes = upstreams ''a"b\c'' ''a"b\c'';
       checks = {
         "vmauth upstream is quoted" = plain.read == ''"http://127.0.0.1:4204"'';
         "grafana upstream is quoted" = plain.grafana == ''"http://127.0.0.1:3000"'';
         "grafana live upstream is quoted" = plain.live == ''"http://127.0.0.1:3000"'';
         "a ; stays inside the vmauth argument" =
-          hostile.read == ''"http://127.0.0.1:4204;touch /tmp/PWNED"'';
+          hostile.read == ''"http://127.0.0.1;touch /tmp/PWNED:4204"'';
         "a ; stays inside the grafana argument" =
           hostile.grafana == ''"http://127.0.0.1;touch /tmp/PWNED:3000"'';
         "a quote and a backslash are escaped" = quotes.read == ''"http://a\"b\\c:4204"'';
@@ -802,8 +803,8 @@ in
           throw "nginx.service's after is missing expected ordering: ${builtins.toJSON (builtins.attrNames failed)}"
       );
 
-  # vmauth.listenAddress moved off its default: nginx must follow it
-  # (nginx reads vmauth.listenAddress rather than hardcoding the port).
+  # vmauth.port moved off its default: nginx must follow it
+  # (nginx reads vmauth.{ipAddress,port} rather than hardcoding the port).
   nginx-follows-a-non-default-vmauth-listen-address = pkgs.testers.nixosTest {
     name = "victoria-stack-nginx-follows-vmauth-listen-address";
 
@@ -815,7 +816,8 @@ in
       services.victoriaStack = {
         metrics.enable = true;
         vmauth = {
-          listenAddress = "127.0.0.1:19999";
+          ipAddress = "127.0.0.1";
+          port = 19999;
           adminPasswordFile = "${adminPasswordFixture}";
         };
         nginx.enable = true;

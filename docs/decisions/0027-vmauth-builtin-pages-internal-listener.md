@@ -2,8 +2,9 @@
 
 ## Decision
 
-vmauth is started with `-httpInternalListenAddr=<vmauth.internalListenAddress>`
-(default `127.0.0.1:4208`). Per vmauth's own help, once that flag is set it
+vmauth is started with `-httpInternalListenAddr=<vmauth.pages.ipAddress>:<vmauth.pages.port>`
+(default `127.0.0.1:4208`; one `internalListenAddress` option until
+[0041](0041-listeners-are-ip-address-and-port.md)). Per vmauth's own help, once that flag is set it
 "no longer serves internal API at -httpListenAddr": `/health`, `/metrics`,
 `/flags`, `/debug/pprof/` and `/-/reload` move off every data listener (the
 internal 4204 and the public `https`/`http` doors, ADR 0025) onto this one.

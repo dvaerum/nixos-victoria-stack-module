@@ -71,8 +71,10 @@ let
   cluster = stack { };
   wildcard = stack {
     metrics = {
-      listenAddress = "0.0.0.0:4301";
-      insert.listenAddress = "[::]:4309";
+      ipAddress = "0.0.0.0";
+      port = 4301;
+      insert.ipAddress = "::";
+      insert.port = 4309;
     };
   };
   withMcp = stack {
@@ -195,7 +197,7 @@ in
     "exactly the closed list, rewritten under /select/0/prometheus/" =
       urlMapFile "READ_URL_MAP_FILE" cluster
       == [ (readEntry "http://127.0.0.1:4201/select/0/prometheus/") ];
-    "a wildcard listenAddress is dialled on loopback" =
+    "a wildcard ipAddress is dialled on loopback" =
       urlMapFile "READ_URL_MAP_FILE" wildcard
       == [ (readEntry "http://127.0.0.1:4301/select/0/prometheus/") ];
     "other backends and MCP routes are untouched" =

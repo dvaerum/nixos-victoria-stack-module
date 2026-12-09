@@ -63,21 +63,27 @@ let
     dataDir = "/srv/vm-data";
     dynamicUser = false;
     retentionPeriod = "3";
-    listenAddress = "[::1]:4201";
+    ipAddress = "::1";
+    port = 4201;
     extraFlags = [ "-search.maxQueryDuration=10s" ];
     insert = {
-      listenAddress = "[::1]:4209";
+      ipAddress = "::1";
+      port = 4209;
       extraFlags = [
         "-maxLabelsPerTimeseries=60"
         "-relabelConfig=/etc/a%b"
       ];
     };
     storage = {
-      listenAddress = "[::1]:4210";
+      ipAddress = "::1";
+      port = 4210;
       extraFlags = [ "-dedup.minScrapeInterval=30s" ];
     };
   };
-  onlyInsertV6 = clusterEval { insert.listenAddress = "[::1]:4209"; };
+  onlyInsertV6 = clusterEval {
+    insert.ipAddress = "::1";
+    insert.port = 4209;
+  };
   clusterSnapshots = clusterEval { snapshots.enable = true; };
   timeouts = clusterEval { startupTimeout = "90s"; };
   withNeighbours =
@@ -324,8 +330,10 @@ in
       in
       p.unit == "vmselect.service" && p.kind == "http" && p.target == "http://127.0.0.1:4201/health";
     "a wildcard address is probed on loopback" =
-      (probeOf (clusterEval { insert.listenAddress = "0.0.0.0:4209"; }) "vminsert").target
-      == "http://127.0.0.1:4209/health";
+      (probeOf (clusterEval {
+        insert.ipAddress = "0.0.0.0";
+        insert.port = 4209;
+      }) "vminsert").target == "http://127.0.0.1:4209/health";
     "an IPv6 address is probed as written (shell-quoted)" =
       lib.hasSuffix " 'http://[::1]:4209/health'" (sc custom "vminsert").ExecStartPost;
     "default deadline 300s, unit timeout 6min on all three" =
@@ -419,9 +427,12 @@ in
       ];
       services.victoriaStack.metrics = {
         enable = true;
-        listenAddress = "[::1]:4201";
-        insert.listenAddress = "[::1]:4209";
-        storage.listenAddress = "[::1]:4210";
+        ipAddress = "::1";
+        port = 4201;
+        insert.ipAddress = "::1";
+        insert.port = 4209;
+        storage.ipAddress = "::1";
+        storage.port = 4210;
       };
     };
 

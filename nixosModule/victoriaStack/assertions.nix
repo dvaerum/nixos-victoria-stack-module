@@ -174,20 +174,22 @@ let
   # needs a backend too).
   enabledListeners =
     lib.optional cfg.metrics.enable (
-      at "services.victoriaStack.metrics.listenAddress" cfg.metrics.listenAddress
+      at "services.victoriaStack.metrics.{ipAddress,port}" (listen.bind cfg.metrics)
     )
     ++ lib.optional cfg.logs.enable (
-      at "services.victoriaStack.logs.listenAddress" cfg.logs.listenAddress
+      at "services.victoriaStack.logs.{ipAddress,port}" (listen.bind cfg.logs)
     )
     ++ lib.optional cfg.traces.enable (
-      at "services.victoriaStack.traces.listenAddress" cfg.traces.listenAddress
+      at "services.victoriaStack.traces.{ipAddress,port}" (listen.bind cfg.traces)
     )
     ++ lib.optionals cfg.metrics.enable (
       map (l: at l.name l.addr) (metricsCluster.extraListeners cfg.metrics)
     )
-    ++ lib.optional active (at "services.victoriaStack.vmauth.listenAddress" cfg.vmauth.listenAddress)
     ++ lib.optional active (
-      at "services.victoriaStack.vmauth.internalListenAddress" cfg.vmauth.internalListenAddress
+      at "services.victoriaStack.vmauth.{ipAddress,port}" (listen.bind cfg.vmauth)
+    )
+    ++ lib.optional active (
+      at "services.victoriaStack.vmauth.pages.{ipAddress,port}" (listen.bind cfg.vmauth.pages)
     )
     # A name per address, index included: the same name would exempt the
     # addresses from the check against each other.
@@ -208,13 +210,13 @@ let
       ) cfg.vmauth.http.ipAddress
     )
     ++ lib.optional (mcp "metrics") (
-      at "services.victoriaStack.metrics.mcp.listenAddress" cfg.metrics.mcp.listenAddress
+      at "services.victoriaStack.metrics.mcp.{ipAddress,port}" (listen.bind cfg.metrics.mcp)
     )
     ++ lib.optional (mcp "logs") (
-      at "services.victoriaStack.logs.mcp.listenAddress" cfg.logs.mcp.listenAddress
+      at "services.victoriaStack.logs.mcp.{ipAddress,port}" (listen.bind cfg.logs.mcp)
     )
     ++ lib.optional (mcp "traces") (
-      at "services.victoriaStack.traces.mcp.listenAddress" cfg.traces.mcp.listenAddress
+      at "services.victoriaStack.traces.mcp.{ipAddress,port}" (listen.bind cfg.traces.mcp)
     )
     ++ syslogListeners
     ++ lib.optionals cfg.nginx.enable nginxListeners
@@ -260,10 +262,10 @@ let
       name = "metrics";
       active = cfg.metrics.enable;
       inherit (cfg.metrics) extraFlags;
-      # The process behind listenAddress is vmselect.
+      # The process behind ipAddress/port is vmselect.
       inherit (clusterProcesses.select) ownedPrefixes ownedNames;
       snapshotKeyFlags = [ "snapshotAuthKey" ];
-      # The process serving /snapshot is vmstorage, not the one behind listenAddress.
+      # The process serving /snapshot is vmstorage, not the one behind ipAddress/port.
       snapshotFlagsOption = "storage.extraFlags";
       snapshotExtraFlags = cfg.metrics.storage.extraFlags;
       alternative = "put nginx in front of the service";
@@ -297,7 +299,7 @@ let
       ];
       ownedNames = [ ];
       snapshotKeyFlags = [ ];
-      alternative = "use vmauth.https / vmauth.http / listenAddress, or put nginx in front";
+      alternative = "use vmauth.https / vmauth.http / ipAddress and port, or put nginx in front";
     }
   ];
   # The other two processes of the cluster. Kept out of flagServices: that list
@@ -566,59 +568,49 @@ let
   mcpWarnings = lib.concatMap (
     svc:
     let
-      sp = listen.split cfg.${svc}.mcp.listenAddress;
+      ip = cfg.${svc}.mcp.ipAddress;
       option = "services.victoriaStack.${svc}.mcp";
     in
-    lib.optional
-      (mcp svc && sp != null && !listen.isLoopbackHost sp.host && !cfg.${svc}.mcp.suppressExposureWarning)
-      ''
-        ${option}.listenAddress is "${cfg.${svc}.mcp.listenAddress}", which is not
-        loopback. The MCP server has no authentication of its own: anyone who
-        can reach that port can open a session and list tools, and every tool
-        call is then only as strong as the token they send, which is forwarded
-        to vmauth's read tier (docs/decisions/0023). Keep it on
-        loopback and use vmauth's /mcp/${svc} route, or set ${option}.suppressExposureWarning = true
-        once the exposure is deliberate.
-      ''
+    lib.optional (mcp svc && !listen.isLoopbackHost ip && !cfg.${svc}.mcp.suppressExposureWarning) ''
+      ${option}.ipAddress is "${ip}", which is not
+      loopback. The MCP server has no authentication of its own: anyone who
+      can reach that port can open a session and list tools, and every tool
+      call is then only as strong as the token they send, which is forwarded
+      to vmauth's read tier (docs/decisions/0023). Keep it on
+      loopback and use vmauth's /mcp/${svc} route, or set ${option}.suppressExposureWarning = true
+      once the exposure is deliberate.
+    ''
   ) mcpServices;
 
   # The MCP unit has no CAP_NET_BIND_SERVICE (and PrivateUsers blocks it), so a
-  # privileged port would fail to bind and crash-loop. The length cap keeps
-  # toIntBase10 from overflowing on an absurd digit string.
-  mcpLowPortServices = lib.filter (
-    svc:
-    let
-      sp = listen.split cfg.${svc}.mcp.listenAddress;
-    in
-    mcp svc && sp != null && lib.stringLength sp.port <= 5 && lib.toIntBase10 sp.port < 1024
-  ) mcpServices;
+  # privileged port would fail to bind and crash-loop.
+  mcpLowPortServices = lib.filter (svc: mcp svc && cfg.${svc}.mcp.port < 1024) mcpServices;
 
   # Every address option ends up in a shell script, a systemd unit or nginx's
-  # config, so it must hold only what a host:port (or a bare host) holds: that
-  # is all the listen helper takes. `%` is for an IPv6 zone (`fe80::1%eth0`);
+  # config, so it must hold only what a bare host holds. `%` is for an IPv6 zone (`fe80::1%eth0`);
   # it is harmless in all three places once escaped.
   addressOptions =
     lib.optionals cfg.metrics.enable [
       {
-        name = "metrics.listenAddress";
-        value = cfg.metrics.listenAddress;
+        name = "metrics.ipAddress";
+        value = cfg.metrics.ipAddress;
       }
     ]
     ++ lib.optionals cfg.metrics.enable [
       {
-        name = "metrics.insert.listenAddress";
-        value = cfg.metrics.insert.listenAddress;
+        name = "metrics.insert.ipAddress";
+        value = cfg.metrics.insert.ipAddress;
       }
       {
-        name = "metrics.storage.listenAddress";
-        value = cfg.metrics.storage.listenAddress;
+        name = "metrics.storage.ipAddress";
+        value = cfg.metrics.storage.ipAddress;
       }
     ]
     ++ lib.optionals cfg.logs.enable (
       [
         {
-          name = "logs.listenAddress";
-          value = cfg.logs.listenAddress;
+          name = "logs.ipAddress";
+          value = cfg.logs.ipAddress;
         }
       ]
       ++ map (s: {
@@ -628,8 +620,8 @@ let
     )
     ++ lib.optionals cfg.traces.enable [
       {
-        name = "traces.listenAddress";
-        value = cfg.traces.listenAddress;
+        name = "traces.ipAddress";
+        value = cfg.traces.ipAddress;
       }
     ]
     ++
@@ -637,8 +629,8 @@ let
         (
           svc:
           lib.optional (mcp svc) {
-            name = "${svc}.mcp.listenAddress";
-            value = cfg.${svc}.mcp.listenAddress;
+            name = "${svc}.mcp.ipAddress";
+            value = cfg.${svc}.mcp.ipAddress;
           }
         )
         [
@@ -649,12 +641,12 @@ let
     ++ lib.optionals active (
       [
         {
-          name = "vmauth.listenAddress";
-          value = cfg.vmauth.listenAddress;
+          name = "vmauth.ipAddress";
+          value = cfg.vmauth.ipAddress;
         }
         {
-          name = "vmauth.internalListenAddress";
-          value = cfg.vmauth.internalListenAddress;
+          name = "vmauth.pages.ipAddress";
+          value = cfg.vmauth.pages.ipAddress;
         }
       ]
       ++ lib.optionals cfg.vmauth.https.enable (
@@ -695,7 +687,7 @@ let
     message = ''
       ${o.path or "services.victoriaStack.${o.name}"} = ${builtins.toJSON o.value} is not an
       address: it may contain only letters, digits and . _ : % [ ] - (a host,
-      an IP address, or host:port). The value is written into unit files,
+      or an IP address). The value is written into unit files,
       shell scripts and the nginx config, so anything else would be executed
       or change what they mean.
     '';
@@ -833,7 +825,7 @@ in
         message = ''
           services.victoriaStack: ${
             lib.concatMapStringsSep ", " (
-              svc: "${svc}.mcp.listenAddress (${cfg.${svc}.mcp.listenAddress})"
+              svc: "${svc}.mcp.port (${toString cfg.${svc}.mcp.port})"
             ) mcpLowPortServices
           } uses a port below 1024.
           The MCP unit has no CAP_NET_BIND_SERVICE, so it would fail to bind and
@@ -844,7 +836,7 @@ in
         assertion = !anyListenersCollide;
         message = ''
           services.victoriaStack: two enabled listeners are configured with
-          the same listenAddress -- the second one to start would fail to
+          the same address and port -- the second one to start would fail to
           bind and crash-loop. Colliding: ${
             lib.concatMapStringsSep "; " (
               c: "${c.a.name} (${c.a.addr}) and ${c.b.name} (${c.b.addr})"

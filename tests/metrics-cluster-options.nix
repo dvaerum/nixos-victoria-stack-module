@@ -8,6 +8,7 @@ let
   inherit (testLib) evalWith;
   ownMessages = lib.filter (lib.hasInfix "services.victoriaStack");
   cluster = import ../nixosModule/victoriaStack/metrics-cluster.nix { inherit lib; };
+  listen = import ../nixosModule/victoriaStack/listen.nix { inherit lib; };
 
   stack = module: (evalWith { services.victoriaStack = module; }).config;
 
@@ -81,95 +82,140 @@ let
     );
 
   addrsOf = m: {
-    select = m.listenAddress;
-    insert = m.insert.listenAddress;
-    storage = m.storage.listenAddress;
+    select = listen.bind m;
+    insert = listen.bind m.insert;
+    storage = listen.bind m.storage;
   };
 
-  # Collisions: the first address is `metrics.insert.listenAddress` unless a row says otherwise.
+  # Collisions: the first address is `metrics.insert.{ipAddress,port}` unless a row says otherwise.
   collisionRows = {
     "insert-and-a-syslog-tcp-port" = {
-      module = metricsCluster { insert.listenAddress = "127.0.0.1:4209"; } // {
-        logs = {
-          enable = true;
-          syslog.tcp = {
+      module =
+        metricsCluster {
+          insert.ipAddress = "127.0.0.1";
+          insert.port = 4209;
+        }
+        // {
+          logs = {
             enable = true;
-            ipAddress = "127.0.0.1";
-            port = 4209;
+            syslog.tcp = {
+              enable = true;
+              ipAddress = "127.0.0.1";
+              port = 4209;
+            };
           };
         };
-      };
       mentions = [
-        "services.victoriaStack.metrics.insert.listenAddress (127.0.0.1:4209)"
+        "services.victoriaStack.metrics.insert.{ipAddress,port} (127.0.0.1:4209)"
         "services.victoriaStack.logs.syslog.tcp"
       ];
     };
     "storage-and-select-on-one-port" = {
-      module = metricsCluster { storage.listenAddress = "127.0.0.1:4201"; };
+      module = metricsCluster {
+        storage.ipAddress = "127.0.0.1";
+        storage.port = 4201;
+      };
       mentions = [
-        "services.victoriaStack.metrics.listenAddress (127.0.0.1:4201)"
-        "services.victoriaStack.metrics.storage.listenAddress (127.0.0.1:4201)"
+        "services.victoriaStack.metrics.{ipAddress,port} (127.0.0.1:4201)"
+        "services.victoriaStack.metrics.storage.{ipAddress,port} (127.0.0.1:4201)"
       ];
     };
     "an-mcp-port-equal-to-insert" = {
       module = metricsCluster {
         mcp.enable = true;
-        mcp.listenAddress = "127.0.0.1:4209";
+        mcp.ipAddress = "127.0.0.1";
+        mcp.port = 4209;
       };
       mentions = [
-        "services.victoriaStack.metrics.insert.listenAddress (127.0.0.1:4209)"
-        "services.victoriaStack.metrics.mcp.listenAddress (127.0.0.1:4209)"
+        "services.victoriaStack.metrics.insert.{ipAddress,port} (127.0.0.1:4209)"
+        "services.victoriaStack.metrics.mcp.{ipAddress,port} (127.0.0.1:4209)"
       ];
     };
     "select-on-the-vminsert-rpc-port" = {
-      module = metricsCluster { listenAddress = "127.0.0.1:4211"; };
+      module = metricsCluster {
+        ipAddress = "127.0.0.1";
+        port = 4211;
+      };
       mentions = [
-        "services.victoriaStack.metrics.listenAddress (127.0.0.1:4211)"
+        "services.victoriaStack.metrics.{ipAddress,port} (127.0.0.1:4211)"
         "vmstorage -vminsertAddr (fixed, internal) (127.0.0.1:4211)"
       ];
     };
     "insert-on-the-vmselect-rpc-port" = {
-      module = metricsCluster { insert.listenAddress = "127.0.0.1:4212"; };
+      module = metricsCluster {
+        insert.ipAddress = "127.0.0.1";
+        insert.port = 4212;
+      };
       mentions = [
-        "services.victoriaStack.metrics.insert.listenAddress (127.0.0.1:4212)"
+        "services.victoriaStack.metrics.insert.{ipAddress,port} (127.0.0.1:4212)"
         "vmstorage -vmselectAddr (fixed, internal) (127.0.0.1:4212)"
       ];
     };
     "storage-on-a-vmauth-door-port" = {
-      module = metricsCluster { storage.listenAddress = "127.0.0.1:4204"; };
+      module = metricsCluster {
+        storage.ipAddress = "127.0.0.1";
+        storage.port = 4204;
+      };
       mentions = [
-        "services.victoriaStack.metrics.storage.listenAddress (127.0.0.1:4204)"
-        "services.victoriaStack.vmauth.listenAddress"
+        "services.victoriaStack.metrics.storage.{ipAddress,port} (127.0.0.1:4204)"
+        "services.victoriaStack.vmauth.{ipAddress,port}"
       ];
     };
-    "wildcard-colon-port-covers-select" = {
-      module = metricsCluster { insert.listenAddress = ":4201"; };
+    "ipv4-wildcard-covers-select" = {
+      module = metricsCluster {
+        insert.ipAddress = "0.0.0.0";
+        insert.port = 4201;
+      };
       mentions = [
-        "services.victoriaStack.metrics.insert.listenAddress (:4201)"
-        "services.victoriaStack.metrics.listenAddress (127.0.0.1:4201)"
+        "services.victoriaStack.metrics.insert.{ipAddress,port} (0.0.0.0:4201)"
+        "services.victoriaStack.metrics.{ipAddress,port} (127.0.0.1:4201)"
       ];
     };
     "ipv4-wildcard-covers-the-vminsert-rpc-port" = {
-      module = metricsCluster { storage.listenAddress = "0.0.0.0:4211"; };
+      module = metricsCluster {
+        storage.ipAddress = "0.0.0.0";
+        storage.port = 4211;
+      };
       mentions = [ "vmstorage -vminsertAddr (fixed, internal)" ];
     };
     "ipv6-wildcard-covers-the-vmselect-rpc-port" = {
-      module = metricsCluster { insert.listenAddress = "[::]:4212"; };
+      module = metricsCluster {
+        insert.ipAddress = "::";
+        insert.port = 4212;
+      };
       mentions = [ "vmstorage -vmselectAddr (fixed, internal)" ];
     };
     "localhost-clashes-with-loopback" = {
-      module = metricsCluster { insert.listenAddress = "localhost:4210"; };
-      mentions = [ "services.victoriaStack.metrics.storage.listenAddress (127.0.0.1:4210)" ];
+      module = metricsCluster {
+        insert.ipAddress = "localhost";
+        insert.port = 4210;
+      };
+      mentions = [ "services.victoriaStack.metrics.storage.{ipAddress,port} (127.0.0.1:4210)" ];
     };
   };
 
   acceptedRows = {
     "defaults" = metricsCluster { };
-    "ipv6-insert" = metricsCluster { insert.listenAddress = "[::1]:4209"; };
-    "ipv6-storage-wildcard" = metricsCluster { storage.listenAddress = "[::]:4310"; };
-    "wildcard-insert-on-a-free-port" = metricsCluster { insert.listenAddress = "0.0.0.0:4309"; };
-    "bare-colon-port-storage" = metricsCluster { storage.listenAddress = ":4310"; };
-    "same-port-on-another-address" = metricsCluster { insert.listenAddress = "127.0.0.2:4201"; };
+    "ipv6-insert" = metricsCluster {
+      insert.ipAddress = "::1";
+      insert.port = 4209;
+    };
+    "ipv6-storage-wildcard" = metricsCluster {
+      storage.ipAddress = "::";
+      storage.port = 4310;
+    };
+    "wildcard-insert-on-a-free-port" = metricsCluster {
+      insert.ipAddress = "0.0.0.0";
+      insert.port = 4309;
+    };
+    "ipv4-wildcard-storage" = metricsCluster {
+      storage.ipAddress = "0.0.0.0";
+      storage.port = 4310;
+    };
+    "same-port-on-another-address" = metricsCluster {
+      insert.ipAddress = "127.0.0.2";
+      insert.port = 4201;
+    };
     "a-udp-syslog-port-may-equal-insert" = metricsCluster { } // {
       logs = {
         enable = true;
@@ -181,28 +227,31 @@ let
       };
     };
     "another-ports-for-all-three" = metricsCluster {
-      listenAddress = "127.0.0.1:4401";
-      insert.listenAddress = "127.0.0.1:4409";
-      storage.listenAddress = "127.0.0.1:4410";
+      ipAddress = "127.0.0.1";
+      port = 4401;
+      insert.ipAddress = "127.0.0.1";
+      insert.port = 4409;
+      storage.ipAddress = "127.0.0.1";
+      storage.port = 4410;
     };
   };
 
   malformedRows = {
     "insert-with-a-semicolon" = {
-      module = metricsCluster { insert.listenAddress = "127.0.0.1:4209; rm"; };
-      option = "metrics.insert.listenAddress";
+      module = metricsCluster { insert.ipAddress = "127.0.0.1; rm"; };
+      option = "metrics.insert.ipAddress";
     };
     "storage-with-a-space" = {
-      module = metricsCluster { storage.listenAddress = "127.0.0.1 :4210"; };
-      option = "metrics.storage.listenAddress";
+      module = metricsCluster { storage.ipAddress = "127.0.0.1 localhost"; };
+      option = "metrics.storage.ipAddress";
     };
     "insert-with-a-quote" = {
-      module = metricsCluster { insert.listenAddress = "\"127.0.0.1\":4209"; };
-      option = "metrics.insert.listenAddress";
+      module = metricsCluster { insert.ipAddress = "\"127.0.0.1\""; };
+      option = "metrics.insert.ipAddress";
     };
     "storage-with-a-dollar" = {
-      module = metricsCluster { storage.listenAddress = "$HOME:4210"; };
-      option = "metrics.storage.listenAddress";
+      module = metricsCluster { storage.ipAddress = "$HOME"; };
+      option = "metrics.storage.ipAddress";
     };
   };
 
@@ -283,9 +332,9 @@ in
       clustered = d (metricsCluster { });
     in
     table "cluster-options-defaults-table" {
-      "select is 4201" = clustered.listenAddress == "127.0.0.1:4201";
-      "insert is 4209" = clustered.insert.listenAddress == "127.0.0.1:4209";
-      "storage is 4210" = clustered.storage.listenAddress == "127.0.0.1:4210";
+      "select is 4201" = listen.bind clustered == "127.0.0.1:4201";
+      "insert is 4209" = listen.bind clustered.insert == "127.0.0.1:4209";
+      "storage is 4210" = listen.bind clustered.storage == "127.0.0.1:4210";
       "vminsert rpc is 4211" = cluster.rpc.vminsertAddr == "127.0.0.1:4211";
       "vmselect rpc is 4212" = cluster.rpc.vmselectAddr == "127.0.0.1:4212";
       "all five addresses are different" =
@@ -297,7 +346,8 @@ in
     let
       m =
         (stack (metricsCluster {
-          insert.listenAddress = "[::1]:4209";
+          insert.ipAddress = "::1";
+          insert.port = 4209;
           storage.extraFlags = [ "-enableTCP6" ];
         })).services.victoriaStack.metrics;
       mDefault = (stack (metricsCluster { })).services.victoriaStack.metrics;
@@ -305,7 +355,8 @@ in
       pDefault = cluster.processes mDefault;
       storageV6 =
         (stack (metricsCluster {
-          storage.listenAddress = "[::1]:4210";
+          storage.ipAddress = "::1";
+          storage.port = 4210;
         })).services.victoriaStack.metrics;
     in
     table "cluster-options-process-table" {
@@ -354,8 +405,9 @@ in
   flags-do-nothing-without-metrics = accepts "cluster-options-flags-do-nothing-without-metrics" {
     metrics = {
       enable = false;
-      insert.listenAddress = "not an address;";
-      storage.listenAddress = "127.0.0.1:4201";
+      insert.ipAddress = "not an address;";
+      storage.ipAddress = "127.0.0.1";
+      storage.port = 4201;
       storage.extraFlags = [ "-vminsertAddr=127.0.0.1:1" ];
     };
   };

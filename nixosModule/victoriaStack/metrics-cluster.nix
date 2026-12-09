@@ -28,7 +28,7 @@ rec {
     select = {
       binary = "vmselect";
       option = "metrics";
-      listenAddr = cfg.listenAddress;
+      listenAddr = listen.bind cfg;
       inherit (cfg) extraFlags;
       ownedPrefixes = [
         "httpListenAddr"
@@ -39,7 +39,7 @@ rec {
     insert = {
       binary = "vminsert";
       option = "metrics.insert";
-      listenAddr = cfg.insert.listenAddress;
+      listenAddr = listen.bind cfg.insert;
       inherit (cfg.insert) extraFlags;
       ownedPrefixes = [
         "httpListenAddr"
@@ -50,7 +50,7 @@ rec {
     storage = {
       binary = "vmstorage";
       option = "metrics.storage";
-      listenAddr = cfg.storage.listenAddress;
+      listenAddr = listen.bind cfg.storage;
       inherit (cfg.storage) extraFlags;
       ownedPrefixes = [ "httpListenAddr" ];
       ownedNames = [
@@ -73,15 +73,15 @@ rec {
     };
 
   # Every address the cluster binds, labelled for the collision check. The
-  # read API (`metrics.listenAddress`) is listed by the caller.
+  # read API (`metrics.ipAddress`, `metrics.port`) is listed by the caller.
   extraListeners = cfg: [
     {
-      name = "services.victoriaStack.metrics.insert.listenAddress";
-      addr = cfg.insert.listenAddress;
+      name = "services.victoriaStack.metrics.insert.{ipAddress,port}";
+      addr = listen.bind cfg.insert;
     }
     {
-      name = "services.victoriaStack.metrics.storage.listenAddress";
-      addr = cfg.storage.listenAddress;
+      name = "services.victoriaStack.metrics.storage.{ipAddress,port}";
+      addr = listen.bind cfg.storage;
     }
     {
       name = "vmstorage -vminsertAddr (fixed, internal)";
