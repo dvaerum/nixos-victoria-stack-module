@@ -199,11 +199,16 @@ let
     // {
 
       ipAddress = mkOption {
-        type = types.nullOr types.str;
+        type = types.nullOr (types.coercedTo types.str lib.singleton (types.nonEmptyListOf types.str));
         default = null;
-        example = "192.0.2.10";
+        example = [
+          "192.0.2.10"
+          "192.0.2.11"
+        ];
         description = ''
-          Address the listener binds; required${
+          Address, or list of addresses, the listener binds; each address is a
+          listener of its own on `port`, with the same settings otherwise (fields,
+          tenant, certificate). Required${
             lib.optionalString (!perListener) " once the slot is enabled"
           }, with no
           default so that nothing opens by accident. `0.0.0.0` or `::` accept

@@ -222,6 +222,115 @@ in
         } == [ ];
     };
 
+  # `ipAddress` takes a list: one listener per address on the slot's port, each
+  # sharing the slot's other settings, so every positional array of the transport
+  # gets one entry per address.
+  ip-address-list-renders-one-listener-per-address =
+    let
+      two = [
+        "192.0.2.10"
+        "192.0.2.11"
+      ];
+      withPrefix = prefix: syslog: lib.filter (lib.hasPrefix prefix) (syslogFlags syslog);
+    in
+    mkTableCheck "syslog-ip-address-list" {
+      "one listenAddr flag per address, in order" =
+        withPrefix "-syslog.listenAddr." { udp = slot two 5514; } == [
+          "-syslog.listenAddr.udp=192.0.2.10:5514"
+          "-syslog.listenAddr.udp=192.0.2.11:5514"
+        ];
+      "a one-element list is the same as a string" =
+        syslogFlags { udp = slot [ "192.0.2.10" ] 5514; } == syslogFlags { udp = slot "192.0.2.10" 5514; };
+      "an IPv6 entry is bracketed" =
+        withPrefix "-syslog.listenAddr." {
+          tcp = slot [
+            "192.0.2.10"
+            "2001:db8::1"
+          ] 5514;
+        } == [
+          "-syslog.listenAddr.tcp=192.0.2.10:5514"
+          "-syslog.listenAddr.tcp=[2001:db8::1]:5514"
+        ];
+      "the extraFields array has an entry per address" =
+        withPrefix "-syslog.extraFields." { udp = slot two 5514; } == [
+          ''-syslog.extraFields.udp={"source":"syslog"}''
+          ''-syslog.extraFields.udp={"source":"syslog"}''
+        ];
+      "the tls arrays stay aligned with the tcp ones" =
+        let
+          flags = syslogFlags {
+            tcp = slot two 514;
+            tls = tlsSlot "192.0.2.12" 6514;
+          };
+        in
+        lib.filter (lib.hasPrefix "-syslog.tls=") flags == [
+          "-syslog.tls=false"
+          "-syslog.tls=false"
+          "-syslog.tls=true"
+        ]
+        && lib.length (lib.filter (lib.hasPrefix "-syslog.extraFields.tcp=") flags) == 3;
+      "a list on a tls slot repeats its credential per address" =
+        withPrefix "-syslog.tlsCertFile=" { tls = tlsSlot two 6514; } == [
+          "-syslog.tlsCertFile=%d/syslog-tls-cert"
+          "-syslog.tlsCertFile=%d/syslog-tls-cert"
+        ];
+      "the port is opened once" =
+        (evalWith {
+          services.victoriaStack.logs = {
+            enable = true;
+            syslog.udp = (slot two 5514) // {
+              openFirewall = true;
+            };
+          };
+        }).config.networking.firewall.allowedUDPPorts == [ 5514 ];
+    };
+
+  ip-address-list-is-checked-for-collisions =
+    let
+      fires =
+        m:
+        lib.any (lib.hasInfix "same address and port") (
+          lib.filter (lib.hasInfix "services.victoriaStack") (
+            map (a: a.message) (
+              builtins.filter (a: !a.assertion)
+                (evalWith {
+                  services.victoriaStack = lib.recursiveUpdate {
+                    metrics.enable = true;
+                    logs.enable = true;
+                  } m;
+                }).config.assertions
+            )
+          )
+        );
+    in
+    mkTableCheck "syslog-ip-address-list-collisions" {
+      "a wildcard next to an address it covers" = fires {
+        logs.syslog.tcp = slot [
+          "0.0.0.0"
+          "192.0.2.10"
+        ] 5514;
+      };
+      "the same address twice" = fires {
+        logs.syslog.udp = slot [
+          "192.0.2.10"
+          "192.0.2.10"
+        ] 5514;
+      };
+      "one address of the list on the logs HTTP port" = fires {
+        logs.syslog.tcp = slot [
+          "192.0.2.10"
+          "127.0.0.1"
+        ] 4202;
+      };
+      "distinct addresses do not fire" =
+        !(fires {
+          logs.syslog.udp = slot [
+            "192.0.2.10"
+            "192.0.2.11"
+          ] 5514;
+        });
+    };
+
   # Every slot carries source=syslog unless told otherwise; the value is the
   # JSON object the flag requires, and systemd must not expand % or $ in it.
   extra-fields-render-as-json =

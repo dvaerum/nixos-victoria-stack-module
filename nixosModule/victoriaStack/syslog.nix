@@ -49,8 +49,30 @@ rec {
       option = "${path}.listeners.${name}";
     }) (lib.attrNames syslog.listeners);
 
-  # A listener with no address is reported by an assertion, not rendered.
-  active = syslog: lib.filter (s: s.enable && s.slot.ipAddress != null) (entriesOf syslog);
+  # A listener with no address is reported by an assertion, not rendered. One
+  # entry per address of its `ipAddress` list, everything else shared, so the
+  # positional arrays get an entry per address; each entry's `slot.ipAddress` is
+  # that one address. `label` names the entry in the collision check: the list
+  # index once there are several, because one label for two entries would exempt
+  # them from the check against each other.
+  active =
+    syslog:
+    lib.concatMap (
+      s:
+      let
+        n = lib.length s.slot.ipAddress;
+      in
+      lib.imap0 (
+        i: ip:
+        s
+        // {
+          slot = s.slot // {
+            ipAddress = ip;
+          };
+          label = if n == 1 then s.option else "${s.option}.ipAddress[${toString i}]";
+        }
+      ) s.slot.ipAddress
+    ) (lib.filter (s: s.enable && s.slot.ipAddress != null) (entriesOf syslog));
 
   # `host:port` of every rendered listener.
   listenAddrs = syslog: map (s: listen.hostPort s.slot.ipAddress s.slot.port) (active syslog);

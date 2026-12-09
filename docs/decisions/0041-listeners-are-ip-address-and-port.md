@@ -13,11 +13,13 @@ options (it is not another "internal" address: the data listener is as internal 
   `mkRenamedOptionModule` ([0024](0024-option-stability-stance.md)), but this is a
   split of one option into two, which that helper cannot express; keeping a parser
   for the old string would also keep the old forms alive.
-- **Only the two doors take a list.** `vmauth.https.ipAddress` and
-  `vmauth.http.ipAddress` accept a string or a list, one listener per address on the
-  door's port. Everywhere else the module dials the address itself (readiness probes,
-  self-monitoring, nginx, the MCP servers), and with several addresses there would be
-  no obvious one to dial.
+- **Only the listeners nothing dials take a list.** `vmauth.https.ipAddress`,
+  `vmauth.http.ipAddress` and the `ipAddress` of every syslog slot and named listener
+  accept a string or a list, one listener per address on the same port. A syslog
+  address expands into one entry per address with everything else shared, so the
+  positional `-syslog.*` arrays keep one entry per listener. Everywhere else the module
+  dials the address itself (readiness probes, self-monitoring, nginx, the MCP servers),
+  and with several addresses there would be no obvious one to dial.
 - **The old special forms are gone.** A wildcard is `0.0.0.0` or `::`, not `:4201` or
   `[::]:4201`. A unix socket was never usable here: the address check already rejected
   a path.

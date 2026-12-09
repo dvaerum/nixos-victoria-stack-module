@@ -181,6 +181,8 @@ the `tls` slot is encrypted but still unauthenticated, so its warning says so).
 Ports below 1024 give the
 VictoriaLogs unit `CAP_NET_BIND_SERVICE` and nothing else. A slot's
 `tenant` names the declared tenant its rows are stored under (default: tenant 0:0).
+A slot's `ipAddress` also takes a list (`[ "192.0.2.10" "198.51.100.10" ]`): one
+listener per address on the same port, with the same settings.
 For more than one listener of a transport (one address per tenant, say) use
 `logs.syslog.listeners`, a set of named listeners that take the same options plus a
 `transport`; the three slots are shorthand for three of them (see [Tenants](#tenants)).
@@ -437,7 +439,8 @@ What changed incompatibly, and what to do:
   and `vmauth` (`internalListenAddress` became `pages.ipAddress` and
   `pages.port`). The address is bare (an IPv6 address needs no brackets) and a
   wildcard is `0.0.0.0` or `::`; the forms `:4201`, `[::]:4201` and `unix:` are
-  gone. `vmauth.https.ipAddress` and `vmauth.http.ipAddress` also take a list.
+  gone. `vmauth.https.ipAddress`, `vmauth.http.ipAddress` and the syslog `ipAddress`
+  options also take a list.
 - **Metrics is a cluster**
   ([0033](./docs/decisions/0033-metrics-cluster-replaces-single-node.md)):
   `victoriametrics.service` is replaced by `vmstorage`, `vminsert` and `vmselect`

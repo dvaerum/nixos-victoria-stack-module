@@ -123,7 +123,7 @@ let
   syslogListeners = lib.optionals cfg.logs.enable (
     map (
       s:
-      (at s.option (listen.hostPort s.slot.ipAddress s.slot.port))
+      (at s.label (listen.hostPort s.slot.ipAddress s.slot.port))
       // {
         proto = s.transport;
       }
