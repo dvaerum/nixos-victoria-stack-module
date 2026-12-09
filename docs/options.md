@@ -5491,19 +5491,37 @@ true
 
 
 
-Address the plain-HTTP listener binds\. ` 127.0.0.1 ` keeps it local (a place for ` tailscale serve ` to forward into)\. An IPv6 address is bracketed automatically and vmauth is started with ` -enableTCP6 `\.
+Address, or list of addresses, the plain-HTTP listener binds; each one
+is a listener of its own on ` port `\. ` 127.0.0.1 ` keeps it local (a place
+for ` tailscale serve ` to forward into)\. An IPv6 address is bracketed
+automatically and vmauth is started with ` -enableTCP6 `\. A single string
+is read as a one-element list, so a config written for a string still
+works; code that reads this option now gets a list\.
 
 
 
 *Type:*
-string
+(non-empty (list of string)) or string convertible to it
 
 
 
 *Default:*
 
 ```nix
-"0.0.0.0"
+[
+  "0.0.0.0"
+]
+```
+
+
+
+*Example:*
+
+```nix
+[
+  "127.0.0.1"
+  "192.0.2.23"
+]
 ```
 
 *Declared by:*
@@ -5678,19 +5696,37 @@ null
 
 
 
-Address the HTTPS listener binds\. An IPv6 address (contains ` : `) is bracketed automatically and vmauth is started with ` -enableTCP6 `; ` :: ` accepts IPv4 too\.
+Address, or list of addresses, the HTTPS listener binds; each one is a
+listener of its own on ` port `, all with the same certificate\. An IPv6
+address (contains ` : `) is bracketed automatically and vmauth is started
+with ` -enableTCP6 `; ` :: ` accepts IPv4 too\. A single string is read as a
+one-element list, so a config written for a string still works; code
+that reads this option now gets a list\.
 
 
 
 *Type:*
-string
+(non-empty (list of string)) or string convertible to it
 
 
 
 *Default:*
 
 ```nix
-"0.0.0.0"
+[
+  "0.0.0.0"
+]
+```
+
+
+
+*Example:*
+
+```nix
+[
+  "127.0.0.1"
+  "192.0.2.23"
+]
 ```
 
 *Declared by:*
