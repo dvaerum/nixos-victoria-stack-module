@@ -1105,18 +1105,20 @@ list of string
 
 
 
-## services\.victoriaStack\.logs\.listenAddress
+## services\.victoriaStack\.logs\.ipAddress
 
 
 
-Address victoria-logs listens on\. Defaults to loopback-only –
-` services.victoriaStack.vmauth ` is the sanctioned way to reach it
-from outside this host\. Override to ` 0.0.0.0:<port> ` to bypass
-vmauth entirely and expose it directly, if that’s deliberately
-what you want\. An IPv6 address (` [::1]:4201 `) works: the unit is
-then started with ` -enableTCP6 `, which the binary needs to bind
-IPv6 at all (an operator-supplied ` -enableTCP6 ` in ` extraFlags ` is
-not repeated)\. ` :port ` binds IPv4 only without that flag\.
+Address victoria-logs binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+Defaults to loopback-only – ` services.victoriaStack.vmauth ` is the
+sanctioned way to reach it from outside this host\. Set ` 0.0.0.0 ` to
+bypass vmauth entirely and expose it directly, if that is deliberately
+what you want\.
 
 
 
@@ -1128,7 +1130,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4202"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -1274,11 +1284,17 @@ list of string
 
 
 
-## services\.victoriaStack\.logs\.mcp\.listenAddress
+## services\.victoriaStack\.logs\.mcp\.ipAddress
 
 
 
-Address the MCP server listens on\. Defaults to loopback-only
+Address the MCP server binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+Defaults to loopback-only
 (reach it via ` services.victoriaStack.vmauth `’s own ` /mcp/* `
 routing); override to expose it directly if you really want
 that\. Requires this service’s own ` enable = true ` – there is
@@ -1320,7 +1336,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4206"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -1382,12 +1406,36 @@ null
 
 
 
+## services\.victoriaStack\.logs\.mcp\.port
+
+
+
+Port the MCP server binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4206
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
 ## services\.victoriaStack\.logs\.mcp\.suppressExposureWarning
 
 
 
 Silences the evaluation warning that the MCP server listens beyond
-loopback with no authentication (see ` listenAddress `)\. Set it once
+loopback with no authentication (see ` ipAddress `)\. Set it once
 you have confirmed that a firewall or a trusted network restricts
 who can reach the port; same idea as ` suppressDynamicUserWarning `
 (docs/decisions/0009-dynamicuser-warning-not-assertion\.md)\.
@@ -1403,6 +1451,30 @@ boolean
 
 ```nix
 false
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.logs\.port
+
+
+
+Port victoria-logs binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4202
 ```
 
 *Declared by:*
@@ -1531,7 +1603,7 @@ null
 
 Whether victoria-logs pushes its own ` /metrics ` page into the local
 VictoriaMetrics instance\. The push goes straight to vminsert’s address
-(` metrics.insert.listenAddress `, tenant 0), not through vmauth\.
+(` metrics.insert.ipAddress ` and ` .port `, tenant 0), not through vmauth\.
 
  - On by default whenever ` services.victoriaStack.metrics.enable ` is
    true (there is then a database to push into)\.
@@ -3118,16 +3190,20 @@ list of string
 
 
 
-## services\.victoriaStack\.metrics\.insert\.listenAddress
+## services\.victoriaStack\.metrics\.insert\.ipAddress
 
 
 
-Address vminsert, the write API of the cluster, listens on\. Same
-rules as ` listenAddress ` (loopback by default, an IPv6 address
-starts the process with ` -enableTCP6 `)\. The two internal ports
-between the processes are fixed on loopback (127\.0\.0\.1:4211 for
-vminsert’s store, 127\.0\.0\.1:4212 for vmselect’s) and checked against
-every other listener\.
+Address vminsert, the write API of the cluster, binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+Loopback by default\. The two internal ports between the processes
+are fixed on loopback (127\.0\.0\.1:4211 for vminsert’s store,
+127\.0\.0\.1:4212 for vmselect’s) and checked against every other
+listener\.
 
 
 
@@ -3139,7 +3215,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4209"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -3147,22 +3231,48 @@ string
 
 
 
-## services\.victoriaStack\.metrics\.listenAddress
+## services\.victoriaStack\.metrics\.insert\.port
 
 
 
-Address vmselect listens on\. Defaults to loopback-only –
-` services.victoriaStack.vmauth ` is the sanctioned way to reach it
-from outside this host\. Override to ` 0.0.0.0:<port> ` to bypass
-vmauth entirely and expose it directly, if that’s deliberately
-what you want\. An IPv6 address (` [::1]:4201 `) works: the unit is
-then started with ` -enableTCP6 `, which the binary needs to bind
-IPv6 at all (an operator-supplied ` -enableTCP6 ` in ` extraFlags ` is
-not repeated)\. ` :port ` binds IPv4 only without that flag\.
+Port vminsert, the write API of the cluster, binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4209
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.metrics\.ipAddress
+
+
+
+Address vmselect binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+Defaults to loopback-only – ` services.victoriaStack.vmauth ` is the
+sanctioned way to reach it from outside this host\. Set ` 0.0.0.0 ` to
+bypass vmauth entirely and expose it directly, if that is deliberately
+what you want\.
 
 This is the READ API (vmselect)\. The write API is
-` insert.listenAddress `; vmstorage’s own HTTP address is
-` storage.listenAddress `\.
+` insert.ipAddress ` and ` insert.port `; vmstorage’s own HTTP address is
+` storage.ipAddress ` and ` storage.port `\.
 
 
 
@@ -3174,7 +3284,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4201"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -3248,8 +3366,6 @@ true
 
 ## services\.victoriaStack\.metrics\.mcp\.package
 
-
-
 The mcp-victoriametrics package to use\. Defaults to this flake’s own packages\.mcp-victoriametrics\.
 
 
@@ -3320,11 +3436,17 @@ list of string
 
 
 
-## services\.victoriaStack\.metrics\.mcp\.listenAddress
+## services\.victoriaStack\.metrics\.mcp\.ipAddress
 
 
 
-Address the MCP server listens on\. Defaults to loopback-only
+Address the MCP server binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+Defaults to loopback-only
 (reach it via ` services.victoriaStack.vmauth `’s own ` /mcp/* `
 routing); override to expose it directly if you really want
 that\. Requires this service’s own ` enable = true ` – there is
@@ -3366,7 +3488,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4205"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -3428,12 +3558,36 @@ null
 
 
 
+## services\.victoriaStack\.metrics\.mcp\.port
+
+
+
+Port the MCP server binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4205
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
 ## services\.victoriaStack\.metrics\.mcp\.suppressExposureWarning
 
 
 
 Silences the evaluation warning that the MCP server listens beyond
-loopback with no authentication (see ` listenAddress `)\. Set it once
+loopback with no authentication (see ` ipAddress `)\. Set it once
 you have confirmed that a firewall or a trusted network restricts
 who can reach the port; same idea as ` suppressDynamicUserWarning `
 (docs/decisions/0009-dynamicuser-warning-not-assertion\.md)\.
@@ -3456,7 +3610,33 @@ false
 
 
 
+## services\.victoriaStack\.metrics\.port
+
+
+
+Port vmselect binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4201
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
 ## services\.victoriaStack\.metrics\.retentionPeriod
+
+
 
 How long to retain data for\. ` null ` (the default) means
 whatever vmstorage itself does when the flag is omitted
@@ -3506,7 +3686,7 @@ null
 
 Whether each process of the VictoriaMetrics cluster pushes its own ` /metrics ` page into the local
 VictoriaMetrics instance\. The push goes straight to vminsert’s address
-(` metrics.insert.listenAddress `, tenant 0), not through vmauth\.
+(` metrics.insert.ipAddress ` and ` .port `, tenant 0), not through vmauth\.
 
  - On by default whenever ` services.victoriaStack.metrics.enable ` is
    true (there is then a database to push into)\.
@@ -3756,13 +3936,15 @@ list of string
 
 
 
-## services\.victoriaStack\.metrics\.storage\.listenAddress
+## services\.victoriaStack\.metrics\.storage\.ipAddress
 
 
 
-Address vmstorage’s own HTTP server listens on (health, snapshots),
-not the data path between the processes\. Same rules as
-` listenAddress `\.
+Address vmstorage’s own HTTP server (health, snapshots, not the data path between the processes) binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
 
 
 
@@ -3774,7 +3956,39 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4210"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.metrics\.storage\.port
+
+
+
+Port vmstorage’s own HTTP server (health, snapshots, not the data path between the processes) binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4210
 ```
 
 *Declared by:*
@@ -4319,18 +4533,20 @@ list of string
 
 
 
-## services\.victoriaStack\.traces\.listenAddress
+## services\.victoriaStack\.traces\.ipAddress
 
 
 
-Address victoria-traces listens on\. Defaults to loopback-only –
-` services.victoriaStack.vmauth ` is the sanctioned way to reach it
-from outside this host\. Override to ` 0.0.0.0:<port> ` to bypass
-vmauth entirely and expose it directly, if that’s deliberately
-what you want\. An IPv6 address (` [::1]:4201 `) works: the unit is
-then started with ` -enableTCP6 `, which the binary needs to bind
-IPv6 at all (an operator-supplied ` -enableTCP6 ` in ` extraFlags ` is
-not repeated)\. ` :port ` binds IPv4 only without that flag\.
+Address victoria-traces binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+Defaults to loopback-only – ` services.victoriaStack.vmauth ` is the
+sanctioned way to reach it from outside this host\. Set ` 0.0.0.0 ` to
+bypass vmauth entirely and expose it directly, if that is deliberately
+what you want\.
 
 
 
@@ -4342,7 +4558,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4203"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -4488,11 +4712,17 @@ list of string
 
 
 
-## services\.victoriaStack\.traces\.mcp\.listenAddress
+## services\.victoriaStack\.traces\.mcp\.ipAddress
 
 
 
-Address the MCP server listens on\. Defaults to loopback-only
+Address the MCP server binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+Defaults to loopback-only
 (reach it via ` services.victoriaStack.vmauth `’s own ` /mcp/* `
 routing); override to expose it directly if you really want
 that\. Requires this service’s own ` enable = true ` – there is
@@ -4534,7 +4764,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4207"
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -4596,12 +4834,36 @@ null
 
 
 
+## services\.victoriaStack\.traces\.mcp\.port
+
+
+
+Port the MCP server binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4207
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
 ## services\.victoriaStack\.traces\.mcp\.suppressExposureWarning
 
 
 
 Silences the evaluation warning that the MCP server listens beyond
-loopback with no authentication (see ` listenAddress `)\. Set it once
+loopback with no authentication (see ` ipAddress `)\. Set it once
 you have confirmed that a firewall or a trusted network restricts
 who can reach the port; same idea as ` suppressDynamicUserWarning `
 (docs/decisions/0009-dynamicuser-warning-not-assertion\.md)\.
@@ -4617,6 +4879,30 @@ boolean
 
 ```nix
 false
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.traces\.port
+
+
+
+Port victoria-traces binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4203
 ```
 
 *Declared by:*
@@ -4745,7 +5031,7 @@ null
 
 Whether victoria-traces pushes its own ` /metrics ` page into the local
 VictoriaMetrics instance\. The push goes straight to vminsert’s address
-(` metrics.insert.listenAddress `, tenant 0), not through vmauth\.
+(` metrics.insert.ipAddress ` and ` .port `, tenant 0), not through vmauth\.
 
  - On by default whenever ` services.victoriaStack.metrics.enable ` is
    true (there is then a database to push into)\.
@@ -5255,8 +5541,8 @@ Flags that change addressing or auth are rejected at build time:
 ` -httpListenAddr* ` / ` -httpInternalListenAddr* ` (the module owns the
 listeners; its ` -tls* ` arrays are positional with them)\. The module’s
 readiness check and self-push use plain http on the known address and
-path\. For TLS use ` https `, for listeners ` listenAddress `,
-` internalListenAddress `, ` https ` and ` http `, and put nginx in front
+path\. For TLS use ` https `, for listeners ` ipAddress `/` port `,
+` pages `, ` https ` and ` http `, and put nginx in front
 for a path prefix or extra auth\.
 
 
@@ -5539,8 +5825,8 @@ default: the module opens nothing unless asked\. The door serves every
 client holding a valid token, so open it only where that is intended, or
 restrict it with your own firewall rules instead\. It does not change the
 address the plain-HTTP listener binds; the data listener
-(` listenAddress `) and the pages listener (` internalListenAddress `) are
-never opened\.
+(` ipAddress ` and ` port `) and the pages listener (` pages `) are never
+opened\.
 
 
 
@@ -5778,8 +6064,8 @@ default: the module opens nothing unless asked\. The door serves every
 client holding a valid token, so open it only where that is intended, or
 restrict it with your own firewall rules instead\. It does not change the
 address the HTTPS listener binds; the data listener
-(` listenAddress `) and the pages listener (` internalListenAddress `) are
-never opened\.
+(` ipAddress ` and ` port `) and the pages listener (` pages `) are never
+opened\.
 
 
 
@@ -5852,16 +6138,19 @@ string matching the pattern \[0-9]+(ms|s|m|h)
 
 
 
-## services\.victoriaStack\.vmauth\.internalListenAddress
+## services\.victoriaStack\.vmauth\.ipAddress
 
 
 
-Address of the loopback-only listener that serves vmauth’s OWN pages:
-` /health `, ` /metrics `, ` /flags `, ` /debug/pprof/ ` and ` /-/reload `
-(` -httpInternalListenAddr `)\. No data listener – the internal one or
-the public ` https `/` http ` doors – serves them, so a public door never
-exposes vmauth’s statistics, flags or profiler\. Keep it on loopback
-(an address that is not loopback exposes them again)\.
+Address the internal data listener of vmauth binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+nginx and local callers reach vmauth here\. Public write doors are
+separate listeners (` https `, ` http `)\. Never serves vmauth’s own
+diagnostic pages (see ` pages `)\.
 
 
 
@@ -5873,33 +6162,15 @@ string
 *Default:*
 
 ```nix
-"127.0.0.1:4208"
+"127.0.0.1"
 ```
 
-*Declared by:*
- - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
 
 
-
-## services\.victoriaStack\.vmauth\.listenAddress
-
-
-
-The internal data listener: nginx and local callers reach vmauth
-here\. Public write doors are separate listeners (` https `, ` http `)\.
-Never serves vmauth’s own diagnostic pages (see ` internalListenAddress `)\.
-
-
-
-*Type:*
-string
-
-
-
-*Default:*
+*Example:*
 
 ```nix
-"127.0.0.1:4204"
+"192.0.2.23"
 ```
 
 *Declared by:*
@@ -5985,6 +6256,96 @@ list of (attribute set)
 
 ```nix
 [ ]
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.vmauth\.pages\.ipAddress
+
+
+
+Address the listener that serves vmauth’s OWN pages binds: a bare address, not ` host:port ` (the port is
+` port `)\. ` 0.0.0.0 ` listens on every IPv4 interface, ` :: ` on every IPv6 one\.
+An IPv6 address is bracketed automatically and the unit is started with
+` -enableTCP6 `, which the binary needs to bind IPv6 at all (an
+operator-supplied ` -enableTCP6 ` in ` extraFlags ` is not repeated)\.
+
+The pages are ` /health `, ` /metrics `, ` /flags `, ` /debug/pprof/ ` and
+` /-/reload ` (` -httpInternalListenAddr `)\. No data listener – the
+internal one or the public ` https `/` http ` doors – serves them, so a
+public door never exposes vmauth’s statistics, flags or profiler\. Keep
+it on loopback (an address that is not loopback exposes them again)\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+"127.0.0.1"
+```
+
+
+
+*Example:*
+
+```nix
+"192.0.2.23"
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.vmauth\.pages\.port
+
+
+
+Port the listener that serves vmauth’s OWN pages binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4208
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.vmauth\.port
+
+
+
+Port the internal data listener of vmauth binds\.
+
+
+
+*Type:*
+integer between 1 and 65535 (both inclusive)
+
+
+
+*Default:*
+
+```nix
+4204
 ```
 
 *Declared by:*
@@ -6102,7 +6463,7 @@ true
 
 Whether vmauth pushes its own ` /metrics ` page into the local
 VictoriaMetrics instance\. The push goes straight to vminsert’s address
-(` metrics.insert.listenAddress `, tenant 0), not through vmauth\.
+(` metrics.insert.ipAddress ` and ` .port `, tenant 0), not through vmauth\.
 
  - On by default whenever ` services.victoriaStack.metrics.enable ` is
    true (there is then a database to push into)\.
