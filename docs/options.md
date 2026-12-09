@@ -1977,7 +1977,9 @@ attribute set of string
 
 
 
-Address the listener binds; required, with no
+Address, or list of addresses, the listener binds; each address is a
+listener of its own on ` port `, with the same settings otherwise (fields,
+tenant, certificate)\. Required, with no
 default so that nothing opens by accident\. ` 0.0.0.0 ` or ` :: ` accept
 syslog from every network the host is on\. An IPv6 address (contains
 ` : `) is bracketed automatically and the unit is started with
@@ -1993,7 +1995,7 @@ non-loopback address (see ` suppressExposureWarning `), which also sends the log
 
 
 *Type:*
-null or string
+null or ((non-empty (list of string)) or string convertible to it)
 
 
 
@@ -2008,7 +2010,10 @@ null
 *Example:*
 
 ```nix
-"192.0.2.10"
+[
+  "192.0.2.10"
+  "192.0.2.11"
+]
 ```
 
 *Declared by:*
@@ -2269,7 +2274,9 @@ attribute set of string
 
 
 
-Address the listener binds; required once the slot is enabled, with no
+Address, or list of addresses, the listener binds; each address is a
+listener of its own on ` port `, with the same settings otherwise (fields,
+tenant, certificate)\. Required once the slot is enabled, with no
 default so that nothing opens by accident\. ` 0.0.0.0 ` or ` :: ` accept
 syslog from every network the host is on\. An IPv6 address (contains
 ` : `) is bracketed automatically and the unit is started with
@@ -2285,7 +2292,7 @@ non-loopback address (see ` suppressExposureWarning `), which also sends the log
 
 
 *Type:*
-null or string
+null or ((non-empty (list of string)) or string convertible to it)
 
 
 
@@ -2300,7 +2307,10 @@ null
 *Example:*
 
 ```nix
-"192.0.2.10"
+[
+  "192.0.2.10"
+  "192.0.2.11"
+]
 ```
 
 *Declared by:*
@@ -2547,7 +2557,9 @@ attribute set of string
 
 
 
-Address the listener binds; required once the slot is enabled, with no
+Address, or list of addresses, the listener binds; each address is a
+listener of its own on ` port `, with the same settings otherwise (fields,
+tenant, certificate)\. Required once the slot is enabled, with no
 default so that nothing opens by accident\. ` 0.0.0.0 ` or ` :: ` accept
 syslog from every network the host is on\. An IPv6 address (contains
 ` : `) is bracketed automatically and the unit is started with
@@ -2563,7 +2575,7 @@ non-loopback address (see ` suppressExposureWarning `)\.
 
 
 *Type:*
-null or string
+null or ((non-empty (list of string)) or string convertible to it)
 
 
 
@@ -2578,7 +2590,10 @@ null
 *Example:*
 
 ```nix
-"192.0.2.10"
+[
+  "192.0.2.10"
+  "192.0.2.11"
+]
 ```
 
 *Declared by:*
@@ -2816,7 +2831,9 @@ attribute set of string
 
 
 
-Address the listener binds; required once the slot is enabled, with no
+Address, or list of addresses, the listener binds; each address is a
+listener of its own on ` port `, with the same settings otherwise (fields,
+tenant, certificate)\. Required once the slot is enabled, with no
 default so that nothing opens by accident\. ` 0.0.0.0 ` or ` :: ` accept
 syslog from every network the host is on\. An IPv6 address (contains
 ` : `) is bracketed automatically and the unit is started with
@@ -2832,7 +2849,7 @@ non-loopback address (see ` suppressExposureWarning `), which also sends the log
 
 
 *Type:*
-null or string
+null or ((non-empty (list of string)) or string convertible to it)
 
 
 
@@ -2847,7 +2864,10 @@ null
 *Example:*
 
 ```nix
-"192.0.2.10"
+[
+  "192.0.2.10"
+  "192.0.2.11"
+]
 ```
 
 *Declared by:*
