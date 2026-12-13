@@ -12,13 +12,13 @@
 # to the latest `-cluster` tag, independent of nixpkgs (docs/decisions/0033).
 buildGo127Module (finalAttrs: {
   pname = "victoriametrics-cluster";
-  version = "1.157.0";
+  version = "1.158.0";
 
   src = fetchFromGitHub {
     owner = "VictoriaMetrics";
     repo = "VictoriaMetrics";
     tag = "v${finalAttrs.version}-cluster";
-    hash = "sha256-ZqgzZpp89Ia6OX39QAwRheQ7c3qQ50h+4Gbh7oNGhis=";
+    hash = "sha256-2HNY57X5FEsYScpuZpVxon7UmDtDJXPjjUskc5mNVIg=";
   };
 
   # vendor/ is committed upstream, so modules come from it directly.
