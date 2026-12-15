@@ -332,7 +332,7 @@ in
       # /grafana/ reaches Grafana through nginx. wait_until_succeeds, not
       # succeed: Grafana's HTTP port opens before its own startup
       # migrations finish, so a one-shot request can still race it.
-      machine.wait_until_succeeds("curl -sf 'http://127.0.0.1:80/grafana/login' | grep -qi grafana")
+      machine.wait_until_succeeds("curl -sf 'http://127.0.0.1:80/grafana/login' | grep -i grafana > /dev/null")
 
       # Grafana must know it lives under /grafana/: nginx strips the prefix, so
       # without root_url its redirects (Location: /login) and its <base href="/">
@@ -471,7 +471,7 @@ in
       # wait_until_succeeds, not succeed (Grafana race: see above).
       machine.wait_until_succeeds(
           "curl -sf -H 'Host: victoria-stack-test.example.com' "
-          "'http://127.0.0.1:80/grafana/login' | grep -qi grafana"
+          "'http://127.0.0.1:80/grafana/login' | grep -i grafana > /dev/null"
       )
       machine.succeed(
           "curl -sf -H 'Host: victoria-stack-test.example.com' -u admin:nginx-admin-password "  # gitleaks:allow

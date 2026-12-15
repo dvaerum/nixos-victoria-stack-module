@@ -570,7 +570,7 @@ in
       # Self-monitoring reaches the database through the wildcard-derived URL.
       machine.wait_until_succeeds(
           "curl -sfG 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query' "
-          "--data-urlencode 'query=vm_app_version{job=\"vmselect\"}' | grep -q '\"value\"'",
+          "--data-urlencode 'query=vm_app_version{job=\"vmselect\"}' | grep '\"value\"' > /dev/null",
           timeout=120,
       )
     '';

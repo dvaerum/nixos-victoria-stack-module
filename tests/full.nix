@@ -98,7 +98,7 @@ in
       machine.wait_until_succeeds(
           "curl -sf -H 'Authorization: Bearer full-test-read-token' "  # gitleaks:allow
           "'http://127.0.0.1:4204/metrics/api/v1/query?query=victoria_stack_full_test_metric' "
-          "| grep -q '\"value\"'"
+          "| grep '\"value\"' > /dev/null"
       )
 
       # Same end-to-end shape for logs: written directly against the
@@ -117,7 +117,7 @@ in
       machine.wait_until_succeeds(
           "curl -sf -H 'Authorization: Bearer full-test-read-token' "
           "'http://127.0.0.1:4204/logs/select/logsql/query' -d 'query=victoria_stack_full_test_log' "
-          "| grep -q victoria_stack_full_test_log"
+          "| grep victoria_stack_full_test_log > /dev/null"
       )
 
       # Same end-to-end shape for traces: written through vmauth's
@@ -144,7 +144,7 @@ in
       machine.wait_until_succeeds(
           "curl -sf -H 'Authorization: Bearer full-test-read-token' "  # gitleaks:allow
           "'http://127.0.0.1:4204/traces/select/jaeger/api/services' "
-          "| grep -q victoria_stack_full_test_service"
+          "| grep victoria_stack_full_test_service > /dev/null"
       )
 
       # At least one real MCP tool call, not just the initialize
@@ -224,7 +224,7 @@ in
 
       # Grafana reachable through nginx, datasources provisioned.
       # wait_until_succeeds, not succeed: see tests/nginx.nix (Grafana's port opens early).  # gitleaks:allow
-      machine.wait_until_succeeds("curl -sf 'http://127.0.0.1:80/grafana/login' | grep -qi grafana")
+      machine.wait_until_succeeds("curl -sf 'http://127.0.0.1:80/grafana/login' | grep -i grafana > /dev/null")
       datasources = machine.succeed(
           "curl -sf -u admin:full-test-grafana-admin-password 'http://127.0.0.1:3000/api/datasources'"
       )
@@ -359,16 +359,16 @@ in
       # Read each signal back over TLS with the read-tier bearer token.
       read = f"curl -sf {tls} -H 'Authorization: Bearer full-test-read-token'"  # gitleaks:allow
       stack.wait_until_succeeds(
-          f"{read} '{base}/metrics/api/v1/query?query=alloy_up' | grep -q collector",
+          f"{read} '{base}/metrics/api/v1/query?query=alloy_up' | grep collector > /dev/null",
           timeout=180,
       )
       stack.wait_until_succeeds(
           f"{read} '{base}/logs/select/logsql/query' -d 'query=victoria_stack_maximal_log_marker' "
-          "| grep -q victoria_stack_maximal_log_marker",
+          "| grep victoria_stack_maximal_log_marker > /dev/null",
           timeout=180,
       )
       stack.wait_until_succeeds(
-          f"{read} '{base}/traces/select/jaeger/api/services' | grep -q victoria_stack_maximal_service",
+          f"{read} '{base}/traces/select/jaeger/api/services' | grep victoria_stack_maximal_service > /dev/null",
           timeout=180,
       )
 
@@ -401,7 +401,7 @@ in
           assert code == "200", f"MCP {svc} over TLS: expected 200, got {code}"
 
       # Grafana through the same TLS front, datasources provisioned.
-      stack.wait_until_succeeds(f"curl -sf {tls} 'https://stack/grafana/login' | grep -qi grafana")
+      stack.wait_until_succeeds(f"curl -sf {tls} 'https://stack/grafana/login' | grep -i grafana > /dev/null")
       datasources = stack.succeed(
           "curl -sf -u admin:full-test-grafana-admin-password 'http://127.0.0.1:3000/api/datasources'"  # gitleaks:allow
       )

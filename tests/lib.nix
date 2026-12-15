@@ -379,7 +379,7 @@ let
         # Longer than any default deadline (300s): the wait ends on whichever
         # message the probe logs first, so it is event-driven, not a time bound.
         machine.wait_until_succeeds(
-            f"journalctl -u {unit} --no-pager | grep -qE '{verdict}|{late}'", timeout=400
+            f"journalctl -u {unit} --no-pager | grep -E '{verdict}|{late}' > /dev/null", timeout=400
         )
         journal = machine.succeed(f"journalctl -u {unit} -o short-monotonic --no-pager")
         assert verdict in journal and late not in journal, (
@@ -395,7 +395,7 @@ let
         # systemd counts the start as failed, not only the probe: the unit
         # leaves `activating` (Restart=on-failure then cycles it).
         machine.wait_until_succeeds(
-            f"systemctl show -p NRestarts,ActiveState {unit} | grep -qE 'NRestarts=[1-9]|ActiveState=failed'",
+            f"systemctl show -p NRestarts,ActiveState {unit} | grep -E 'NRestarts=[1-9]|ActiveState=failed' > /dev/null",
             timeout=60,
         )
         return stamp("Failed with result") - stamp("Starting ")

@@ -1441,7 +1441,7 @@ in
       wait_active(machine, "victorialogs.service")
       machine.wait_for_open_port(6514)
       machine.wait_for_unit("victorialogs-secret-watch-syslog-tls-cert.path")
-      machine.wait_until_succeeds("systemctl show -p SubState --value victorialogs-secret-watch-syslog-tls-cert.path | grep -qx waiting")
+      machine.wait_until_succeeds("systemctl show -p SubState --value victorialogs-secret-watch-syslog-tls-cert.path | grep -x waiting > /dev/null")
       machine.succeed("${send} --proto tls --port 6514 --cacert ${certOne}/cert.pem PERCENTPATHMARK")
 
       # The watcher must see the real file: replacing it restarts the unit.
@@ -1849,7 +1849,7 @@ in
       was = machine.succeed("systemctl show -p InvocationID --value victorialogs.service").strip()
 
       # The helper has to be idle and the path units armed, or the change is not noticed.
-      machine.wait_until_succeeds("systemctl show -p SubState --value victorialogs-secret-watch-syslog-tls-cert.path | grep -qx waiting")
+      machine.wait_until_succeeds("systemctl show -p SubState --value victorialogs-secret-watch-syslog-tls-cert.path | grep -x waiting > /dev/null")
       machine.succeed("cp ${certTwo}/key.pem /var/lib/syslog-tls/key.pem && cp ${certTwo}/cert.pem /var/lib/syslog-tls/cert.pem")
 
       machine.wait_until_succeeds("echo | openssl s_client -connect 127.0.0.1:6514 2>/dev/null | openssl x509 -noout -subject | grep -F syslog-test-two", timeout=180)
@@ -1928,7 +1928,7 @@ in
           m.wait_for_unit("network-online.target")
       wait_active(sealed, "victorialogs.service")
       wait_active(exposed, "victorialogs.service")
-      client.succeed("ping -c 1 sealed && ping -c 1 exposed")
+      client.wait_until_succeeds("ping -c 1 sealed && ping -c 1 exposed")
 
       # With openFirewall: udp, tcp and tls all arrive, labelled.
       cert = "--cacert ${certHosts}/cert.pem"
@@ -2032,7 +2032,7 @@ in
       wait_active(stack, "victorialogs.service")
       wait_active(stack, "vmauth.service")
       stack.wait_for_open_port(4204)
-      sender.succeed("ping -c 1 stack")
+      sender.wait_until_succeeds("ping -c 1 stack")
 
       url = "http://127.0.0.1:4204/logs/select/logsql/query"
       auth = "-H 'Authorization: Bearer syslog-e2e-read-token'"

@@ -370,10 +370,10 @@ in
       def settled(path_unit, helper):
           # The path unit re-arms only once its helper has finished.
           machine.wait_until_succeeds(
-              f"systemctl show -p SubState --value {path_unit} | grep -qx waiting", timeout=120
+              f"systemctl show -p SubState --value {path_unit} | grep -x waiting > /dev/null", timeout=120
           )
           machine.wait_until_succeeds(
-              f"systemctl show -p ActiveState --value {helper} | grep -qx inactive", timeout=120
+              f"systemctl show -p ActiveState --value {helper} | grep -x inactive > /dev/null", timeout=120
           )
 
       def wait_proxy(ok):
@@ -863,7 +863,7 @@ in
       machine.wait_for_open_port(3000)
       machine.wait_for_unit("grafana-read-token-watch.path")
       machine.wait_until_succeeds(
-          "systemctl show -p SubState --value grafana-read-token-watch.path | grep -qx waiting", timeout=120
+          "systemctl show -p SubState --value grafana-read-token-watch.path | grep -x waiting > /dev/null", timeout=120
       )
 
       admin = "-u admin:admin"  # gitleaks:allow
@@ -964,7 +964,7 @@ in
       machine.wait_until_succeeds(
           "test \"$(cat /run/grafana/vmauth-authorization)\" = 'Bearer token-generation-two'", timeout=60
       )
-      machine.succeed("systemctl show -p ActiveState --value grafana.service | grep -qx activating")
+      machine.succeed("systemctl show -p ActiveState --value grafana.service | grep -x activating > /dev/null")
       machine.succeed("printf token-generation-three > /var/lib/rotation/grafana-token")
 
       # The last file written is the one Grafana must end up sending.

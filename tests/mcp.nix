@@ -668,15 +668,15 @@ in
                         f"-d '{json.dumps(span)}' 'http://127.0.0.1:4203/insert/opentelemetry/v1/traces'")
         machine.wait_until_succeeds(
             "curl -sf -u admin:mcp-test-admin-password-value "  # gitleaks:allow
-            "'http://127.0.0.1:4204/metrics/api/v1/query?query=mcp_caller_token_test_metric' | grep -q '\"value\"'")
+            "'http://127.0.0.1:4204/metrics/api/v1/query?query=mcp_caller_token_test_metric' | grep '\"value\"' > /dev/null")
         machine.wait_until_succeeds(
             "curl -sf -u admin:mcp-test-admin-password-value "  # gitleaks:allow
             "'http://127.0.0.1:4204/logs/select/logsql/query' -d 'query=mcp_caller_token_test_log' "
-            "| grep -q mcp_caller_token_test_log")
+            "| grep mcp_caller_token_test_log > /dev/null")
 
         machine.wait_until_succeeds(
             "curl -sf -u admin:mcp-test-admin-password-value "  # gitleaks:allow
-            "'http://127.0.0.1:4204/traces/select/jaeger/api/services' | grep -q mcp_caller_token_test_service")
+            "'http://127.0.0.1:4204/traces/select/jaeger/api/services' | grep mcp_caller_token_test_service > /dev/null")
 
         METRICS_CALL = ("metrics", "label_values", {"label_name": "__name__"})
         TRACES_CALL = ("traces", "services", {})

@@ -246,7 +246,7 @@ in
       # Confirm basic reachability first (same pattern nixpkgs' own
       # framework self-test uses: hostname-based ping across containers
       # sharing a vlan).
-      collector.succeed("ping -c 1 stack")
+      collector.wait_until_succeeds("ping -c 1 stack")
 
       # Alloy's own host-metrics scrape + OTLP export happens on its own
       # schedule (batch processor default interval) -- wait for the
@@ -257,7 +257,7 @@ in
       # the backend AT ALL through vmauth's authenticated write path is
       # the actual thing this test cares about).
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep '\"value\"' > /dev/null",
           timeout=120,
       )
     '';
@@ -308,7 +308,7 @@ in
       stack.wait_for_unit("network-online.target")
       collector.wait_for_unit("network-online.target")
 
-      collector.succeed("ping -c 1 stack")
+      collector.wait_until_succeeds("ping -c 1 stack")
 
       # A distinctive marker message, shipped through the real journal
       # (not synthesized at the HTTP layer) -- confirms the whole real
@@ -320,7 +320,7 @@ in
       stack.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4202/select/logsql/query' "
           "-d 'query=victoria_stack_collector_logs_roundtrip_marker' "
-          "| grep -q victoria_stack_collector_logs_roundtrip_marker",
+          "| grep victoria_stack_collector_logs_roundtrip_marker > /dev/null",
           timeout=120,
       )
     '';
@@ -428,7 +428,7 @@ in
       stack.wait_for_unit("network-online.target")
       collector.wait_for_unit("network-online.target")
 
-      collector.succeed("ping -c 1 stack")
+      collector.wait_until_succeeds("ping -c 1 stack")
 
       collector.succeed(
           "now=$(date +%s%N); "
@@ -448,7 +448,7 @@ in
       )
       stack.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' "
-          "| grep -q victoria_stack_collector_traces_roundtrip_service",
+          "| grep victoria_stack_collector_traces_roundtrip_service > /dev/null",
           timeout=120,
       )
     '';
@@ -523,11 +523,11 @@ in
       )
       stack.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' "
-          "| grep -q victoria_trailing_slash_service",
+          "| grep victoria_trailing_slash_service > /dev/null",
           timeout=120,
       )
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep '\"value\"' > /dev/null",
           timeout=120,
       )
     '';
@@ -704,12 +704,12 @@ in
           "'http://127.0.0.1:4318/v1/traces'"
       )
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep '\"value\"' > /dev/null",
           timeout=180,
       )
       stack.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' "
-          "| grep -q victoria_stack_collector_no_token_service",
+          "| grep victoria_stack_collector_no_token_service > /dev/null",
           timeout=180,
       )
       # The panic kills the process, so a restart means it came back.
@@ -1570,7 +1570,7 @@ in
       # In place, the way a secret manager that rewrites its file does it.
       collector.succeed("printf 'rotation-token-two\\n' > /var/lib/rotation/token")  # gitleaks:allow
       collector.wait_until_succeeds(
-          "systemctl show -p ActiveState --value alloy.service | grep -qx activating", timeout=60
+          "systemctl show -p ActiveState --value alloy.service | grep -x activating > /dev/null", timeout=60
       )
       assert invocation() != first, "Alloy was not restarted by the in-place write"
       # The first restart is still running: replace by rename (a second generation).
@@ -1616,13 +1616,13 @@ in
       start_all()
       collector.wait_for_unit("fake-gateway.service")
       collector.wait_until_succeeds(
-          "journalctl -b -u alloy.service --no-pager | grep -q 'services.victoriaCollector.writeTokenFile must hold exactly one line'",
+          "journalctl -b -u alloy.service --no-pager | grep 'services.victoriaCollector.writeTokenFile must hold exactly one line' > /dev/null",
           timeout=60,
       )
       collector.sleep(10)
       collector.fail("systemctl is-active alloy.service")
       # The message names the option and never the file's content.
-      collector.fail("journalctl -b --no-pager | grep -q invalid-token-one")  # gitleaks:allow
+      collector.fail("journalctl -b --no-pager | grep invalid-token-one > /dev/null")  # gitleaks:allow
 
       # Alloy retries the failed start (nixpkgs: Restart=always) until the file is
       # fixed; the watcher's try-restart reaches it between retries.
@@ -1667,7 +1667,7 @@ in
       collector.wait_for_unit("fake-gateway.service")
       collector.wait_for_unit("victoria-collector-write-token-watch.path")
       collector.wait_until_succeeds(
-          "systemctl show -p ActiveState --value victoria-collector-journal-upload-token.service | grep -qx failed",
+          "systemctl show -p ActiveState --value victoria-collector-journal-upload-token.service | grep -x failed > /dev/null",
           timeout=60,
       )
       collector.fail("systemctl is-active systemd-journal-upload.service")
@@ -1683,7 +1683,7 @@ in
       restarter = "victoria-collector-write-token-restart.service"
       collector.succeed("systemctl stop systemd-journal-upload.service")
       collector.succeed("printf 'heal-token-two\\n' > /var/lib/heal/token")  # gitleaks:allow
-      collector.wait_until_succeeds(f"systemctl show -p ActiveState --value {restarter} | grep -qx inactive")
+      collector.wait_until_succeeds(f"systemctl show -p ActiveState --value {restarter} | grep -x inactive > /dev/null")
       collector.sleep(5)
       state = collector.succeed("systemctl show -p ActiveState --value systemd-journal-upload.service").strip()
       assert state == "inactive", f"the uploader was started again after a file change: {state}"
@@ -1742,7 +1742,7 @@ in
       collector.succeed("rm /var/lib/rotation/token")
       collector.succeed("printf 'stop-token-four\\n' > /var/lib/rotation/token")  # gitleaks:allow
       # Let the watcher settle: its helper has to finish after the last change.
-      collector.wait_until_succeeds(f"systemctl show -p ActiveState --value {restarter} | grep -qx inactive")
+      collector.wait_until_succeeds(f"systemctl show -p ActiveState --value {restarter} | grep -x inactive > /dev/null")
       collector.sleep(5)
       for unit in ["alloy.service", "systemd-journal-upload.service"]:
           state = prop(unit, "ActiveState")
@@ -2151,7 +2151,7 @@ in
       collector.wait_until_succeeds("ping -c 1 stack")
 
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep '\"value\"' > /dev/null",
           timeout=120,
       )
       # The data really arrived over TLS, through nginx.
@@ -2197,7 +2197,7 @@ in
       collector.wait_until_succeeds("ping -c 1 stack")
 
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep '\"value\"' > /dev/null",
           timeout=120,
       )
       collector.succeed("test -n \"$(ls -A /run/alloy-q:ueue-test)\"")
@@ -2279,18 +2279,18 @@ in
       )
 
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=alloy_up' | grep '\"value\"' > /dev/null",
           timeout=120,
       )
       stack.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4202/select/logsql/query' "
           "-d 'query=victoria_stack_three_signals_log_marker' "
-          "| grep -q victoria_stack_three_signals_log_marker",
+          "| grep victoria_stack_three_signals_log_marker > /dev/null",
           timeout=120,
       )
       stack.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' "
-          "| grep -q victoria_stack_three_signals_service",
+          "| grep victoria_stack_three_signals_service > /dev/null",
           timeout=120,
       )
 
@@ -2432,7 +2432,7 @@ in
           stack.wait_until_succeeds(
               "curl -sfG 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query' "
               f"--data-urlencode 'query=alloy_up{{host_type=\"{host_type}\"}}' "
-              "| grep -q '\"value\"'",
+              "| grep '\"value\"' > /dev/null",
               timeout=120,
           )
 
@@ -2640,12 +2640,12 @@ in
 
       # Enabled by default, so a pipeline that works at all ships these...
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=node_cpu_seconds_total' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=node_cpu_seconds_total' | grep '\"value\"' > /dev/null",
           timeout=180,
       )
       # ...the extra collector's metric arrives...
       stack.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=node_processes_pids' | grep -q '\"value\"'",
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=node_processes_pids' | grep '\"value\"' > /dev/null",
           timeout=180,
       )
       # ...and the disabled collector's does not (node_load1 is shipped by
@@ -2803,7 +2803,7 @@ in
       def query(marker):
           return (
               "curl -sf 'http://127.0.0.1:4202/select/logsql/query' "
-              f"-d 'query={marker}' | grep -q {marker}"
+              f"-d 'query={marker}' | grep {marker} > /dev/null"
           )
 
       stack.wait_until_succeeds(query("victoria_tls_trusted_marker"), timeout=120)
@@ -3845,7 +3845,7 @@ in
       collector.succeed("logger --tag case-test 'victoria_case_marker'")
       stack.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4202/select/logsql/query' "
-          "-d 'query=victoria_case_marker' | grep -q victoria_case_marker",
+          "-d 'query=victoria_case_marker' | grep victoria_case_marker > /dev/null",
           timeout=120,
       )
     '';
@@ -3955,11 +3955,34 @@ in
           m.wait_for_unit("network-online.target")
       for c in (collector_a, collector_b):
           c.wait_until_succeeds("ping -c 1 stack")
+          # Answers with a 401 once vmauth listens (curl without -f exits 0 on any
+          # HTTP answer, 7 on a refused connection). The markers below are only
+          # written after that, so an upload cannot race the gateway's startup.
+          c.wait_until_succeeds("curl -s -o /dev/null http://stack:4204/")
 
       MARK_A = "tenant_fleet_marker_from_a"
       MARK_B = "tenant_fleet_marker_from_b"
       collector_a.succeed(f"logger --tag tenant-fleet {MARK_A}")
       collector_b.succeed(f"logger --tag tenant-fleet {MARK_B}")
+
+
+      def diagnose():
+          # read_rows asserts HTTP 200 on every poll, so a timeout means the entry
+          # never arrived: record where it stopped (uploader, local journal, stack).
+          out = []
+          for name, c in (("collector-a", collector_a), ("collector-b", collector_b)):
+              out.append(f"--- {name}: uploader\n" + c.execute(
+                  "systemctl show -p ActiveState,SubState,NRestarts,Result systemd-journal-upload.service 2>&1;"
+                  " journalctl -u systemd-journal-upload --no-pager -n 25 2>&1")[1])
+              out.append(f"--- {name}: the marker in its own journal\n" + c.execute(
+                  "journalctl -t tenant-fleet --no-pager -o cat -n 5 2>&1")[1])
+          for unit in ("vmauth", "victorialogs"):
+              out.append(f"--- stack: {unit}\n" + stack.execute(f"journalctl -u {unit} --no-pager -n 20 2>&1")[1])
+          for tok in ("a", "b"):
+              rows = read_rows(f"collector-test-tenant-{tok}-read", "_time:30m")
+              out.append(f"--- tenant {tok}: {len(rows)} rows in the last 30 min; fleet rows: "
+                         + str([m for m in rows if "tenant_fleet" in m][:3]))
+          return "\n".join(out)
 
 
       def poll_until(token, marker, timeout=180):
@@ -3969,7 +3992,7 @@ in
               if any(marker in m for m in read_rows(token, marker)):
                   return
               time.sleep(2)
-          raise AssertionError(f"{marker} never became readable with {token}")
+          raise AssertionError(f"{marker} never became readable with {token}\n{diagnose()}")
 
 
       poll_until("collector-test-tenant-a-read", MARK_A)

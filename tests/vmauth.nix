@@ -105,16 +105,16 @@ let
         start_all()
         machine.fail("systemctl is-active vmauth.service")
         machine.succeed(
-            "journalctl -u vmauth.service --no-pager | grep -qF ${lib.escapeShellArg expectInJournal}"
+            "journalctl -u vmauth.service --no-pager | grep -F ${lib.escapeShellArg expectInJournal} > /dev/null"
         )
         ${lib.concatMapStrings (frag: ''
           machine.succeed(
-              "journalctl -u vmauth.service --no-pager | grep -qF ${lib.escapeShellArg frag}"
+              "journalctl -u vmauth.service --no-pager | grep -F ${lib.escapeShellArg frag} > /dev/null"
           )
         '') alsoExpectInJournal}
         ${lib.optionalString (expectNotInJournal != null) ''
           machine.fail(
-              "journalctl -u vmauth.service --no-pager | grep -qF ${lib.escapeShellArg expectNotInJournal}"
+              "journalctl -u vmauth.service --no-pager | grep -F ${lib.escapeShellArg expectNotInJournal} > /dev/null"
           )
         ''}
       '';
@@ -660,7 +660,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_vmauth_test_metric' "
-          "| grep -q victoria_stack_vmauth_test_metric"
+          "| grep victoria_stack_vmauth_test_metric > /dev/null"
       )
 
       # accessLog is off here, yet the anonymous door always logs: a write
@@ -746,7 +746,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_vmauth_write_token_metric' "
-          "| grep -q victoria_stack_vmauth_write_token_metric"
+          "| grep victoria_stack_vmauth_write_token_metric > /dev/null"
       )
     '';
   };
@@ -878,7 +878,7 @@ in
       machine.succeed("printf 'tokens:\\n  - token: token-generation-two\\n' > /var/lib/rotation/read.yaml")
       # The first restart is now in progress (vmauth is held in its slow start).
       machine.wait_until_succeeds(
-          "systemctl show -p ActiveState --value vmauth.service | grep -qx activating", timeout=60
+          "systemctl show -p ActiveState --value vmauth.service | grep -x activating > /dev/null", timeout=60
       )
       machine.succeed("printf 'tokens:\\n  - token: token-generation-three\\n' > /var/lib/rotation/read.yaml")
 
@@ -886,7 +886,7 @@ in
       machine.wait_until_succeeds(
           "curl -s -o /dev/null -w '%{http_code}' "
           "-H 'Authorization: Bearer token-generation-three' "
-          "'http://127.0.0.1:4204/metrics/api/v1/query?query=up' | grep -qx 200",
+          "'http://127.0.0.1:4204/metrics/api/v1/query?query=up' | grep -x 200 > /dev/null",
           timeout=120,
       )
       assert status("token-generation-two") == "401"
@@ -940,11 +940,11 @@ in
           # the helper can still be winding down when vmauth already answers,
           # so wait for the quiet state before touching the file.
           machine.wait_until_succeeds(
-              "systemctl show -p SubState --value vmauth-secret-watch-read-tokens.path | grep -qx waiting",
+              "systemctl show -p SubState --value vmauth-secret-watch-read-tokens.path | grep -x waiting > /dev/null",
               timeout=120,
           )
           machine.wait_until_succeeds(
-              "systemctl show -p ActiveState --value vmauth-secret-restart.service | grep -qx inactive",
+              "systemctl show -p ActiveState --value vmauth-secret-restart.service | grep -x inactive > /dev/null",
               timeout=120,
           )
 
@@ -958,7 +958,7 @@ in
           machine.wait_until_succeeds(
               "curl -s -o /dev/null -w '%{http_code}' "
               f"-H 'Authorization: Bearer {token}' "
-              "'http://127.0.0.1:4204/metrics/api/v1/query?query=up' | grep -qx 200",
+              "'http://127.0.0.1:4204/metrics/api/v1/query?query=up' | grep -x 200 > /dev/null",
               timeout=180,
           )
 
@@ -1209,7 +1209,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_vmauth_all_tiers_test_metric' "
-          "| grep -q victoria_stack_vmauth_all_tiers_test_metric"
+          "| grep victoria_stack_vmauth_all_tiers_test_metric > /dev/null"
       )
 
       # ...and no tier can reach outside its own scope, confirming the 3
@@ -1277,10 +1277,12 @@ in
     };
 
     testScript = ''
+      import re
       ${testLib.waitActivePython}
       ${httpTestPython}
       start_all()
       wait_active(machine, "vmauth.service")
+      wait_active(machine, "mcp-victoriametrics.service")
       machine.wait_for_open_port(4204)
       machine.wait_for_open_port(4201)
 
@@ -1304,7 +1306,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_vmauth_full_combo_test_metric' "
-          "| grep -q victoria_stack_vmauth_full_combo_test_metric"
+          "| grep victoria_stack_vmauth_full_combo_test_metric > /dev/null"
       )
 
       # extraReadUrlMap's custom route is reachable, requires a real
@@ -1320,7 +1322,7 @@ in
       machine.succeed(
           "curl -sfD - -u admin:admin-password-value "
           "'http://127.0.0.1:4204/custom-escape-hatch?query=up' "
-          "| grep -qi '^X-Full-Combo-Response: yes'"
+          "| grep -i '^X-Full-Combo-Response: yes' > /dev/null"
       )
       # MCP stays reachable with the admin credential alongside everything
       # above, still behind auth, and still carries the module-wide
@@ -1333,10 +1335,14 @@ in
           "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},"
           "\"clientInfo\":{\"name\":\"combo-test\",\"version\":\"1\"}}}'"
       )
-      machine.succeed(
-          f"curl -sfD - -o /dev/null -u admin:admin-password-value {mcp_init} "  # gitleaks:allow
-          "| grep -qi '^X-Full-Combo-Response: yes'"
+      # The status line and headers are kept and checked here: behind `curl -sf | grep -q`
+      # a failure says nothing, and the pipeline itself fails (curl exit 23) when grep -q
+      # exits before curl has written everything.
+      status, headers = machine.execute(
+          f"curl -sS -D - -o /dev/null -u admin:admin-password-value {mcp_init} 2>&1"  # gitleaks:allow
       )
+      assert status == 0 and headers.startswith("HTTP/1.1 200"), (status, headers)
+      assert re.search(r"(?im)^X-Full-Combo-Response: yes\r?$", headers), headers
       out = machine.succeed(f"curl -s -w '\\n%{{http_code}}' {mcp_init}")
       body, code = out.rsplit("\n", 1)
       assert code.strip() == "401" and "missing 'Authorization'" in body, (code, body)
@@ -1446,7 +1452,7 @@ in
       machine.wait_until_succeeds(
           "curl -sf -u admin:admin-password-value "
           "'http://127.0.0.1:4204/metrics/api/v1/query?query=victoria_stack_vmauth_e2e_metric' "
-          "| grep -q victoria_stack_vmauth_e2e_metric"
+          "| grep victoria_stack_vmauth_e2e_metric > /dev/null"
       )
 
       # Logs: written directly against the backend's own port, bypassing
@@ -1468,7 +1474,7 @@ in
       machine.wait_until_succeeds(
           "curl -sf -u admin:admin-password-value "
           "'http://127.0.0.1:4204/logs/select/logsql/query' -d 'query=victoria_stack_vmauth_e2e_log' "
-          "| grep -q victoria_stack_vmauth_e2e_log"
+          "| grep victoria_stack_vmauth_e2e_log > /dev/null"
       )
 
       # Traces: write via the auto-open OTLP ingest door, read via the
@@ -1492,7 +1498,7 @@ in
       machine.wait_until_succeeds(
           "curl -sf -u admin:admin-password-value "
           "'http://127.0.0.1:4204/traces/select/jaeger/api/services' "
-          "| grep -q victoria_stack_vmauth_e2e_service"
+          "| grep victoria_stack_vmauth_e2e_service > /dev/null"
       )
     '';
   };
@@ -1673,7 +1679,7 @@ in
           machine.wait_until_succeeds(
               f"curl -sf {cred} 'http://127.0.0.1:4204/metrics/api/v1/query"
               "?query=victoria_stack_readonly_probe_metric' "
-              "| grep -q victoria_stack_readonly_probe_metric"
+              "| grep victoria_stack_readonly_probe_metric > /dev/null"
           )
           machine.succeed(
               f"curl -sf {cred} -d 'match[]=victoria_stack_readonly_probe_metric' "
@@ -1688,13 +1694,13 @@ in
           )
           machine.succeed(
               f"curl -sf {cred} 'http://127.0.0.1:4204/metrics/api/v1/label/__name__/values' "
-              "| grep -q victoria_stack_readonly_probe_metric"
+              "| grep victoria_stack_readonly_probe_metric > /dev/null"
           )
           # Prometheus federation is a read and stays reachable.
           machine.wait_until_succeeds(
               f"curl -sf {cred} -G -d 'match[]=victoria_stack_readonly_probe_metric' "
               "'http://127.0.0.1:4204/metrics/federate' "
-              "| grep -q victoria_stack_readonly_probe_metric"
+              "| grep victoria_stack_readonly_probe_metric > /dev/null"
           )
           # --- metrics: real write/destructive endpoints are rejected ---
           no_route(
@@ -1714,7 +1720,7 @@ in
           machine.wait_until_succeeds(
               f"curl -sf {cred} 'http://127.0.0.1:4204/logs/select/logsql/query' "
               "-d 'query=victoria_stack_readonly_probe_log' "
-              "| grep -q victoria_stack_readonly_probe_log"
+              "| grep victoria_stack_readonly_probe_log > /dev/null"
           )
           # --- logs: real write endpoint is rejected ---
           no_route(
@@ -1841,7 +1847,7 @@ in
       machine.fail("systemctl is-active vmauth.service")
       machine.succeed(
           "journalctl -u vmauth.service --no-pager "
-          "| grep -q \"readTokensFile must contain a top-level 'tokens:' key\""
+          "| grep \"readTokensFile must contain a top-level 'tokens:' key\" > /dev/null"
       )
     '';
   };
@@ -1870,7 +1876,7 @@ in
       machine.fail("systemctl is-active vmauth.service")
       machine.succeed(
           "journalctl -u vmauth.service --no-pager "
-          "| grep -q \"writeTokensFile must contain a top-level 'tokens:' key\""
+          "| grep \"writeTokensFile must contain a top-level 'tokens:' key\" > /dev/null"
       )
     '';
   };
@@ -2245,7 +2251,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=influx_extra_write_test_value' "
-          "| grep -q '\"value\"'"
+          "| grep '\"value\"' > /dev/null"
       )
 
       def status(auth):
@@ -3040,7 +3046,7 @@ in
       assert "0.0.0.0:8080" not in listeners and "*:8080" not in listeners, listeners
 
       machine.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_write_doors_metric' | grep -q '\"value\"'"
+          "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_write_doors_metric' | grep '\"value\"' > /dev/null"
       )
     '';
   };
@@ -3087,10 +3093,10 @@ in
           for n in ("read-tokens", "https-cert", "https-key"):
               machine.wait_for_unit(f"vmauth-secret-watch-{n}.path")
               machine.wait_until_succeeds(
-                  f"systemctl show -p SubState --value vmauth-secret-watch-{n}.path | grep -qx waiting", timeout=120
+                  f"systemctl show -p SubState --value vmauth-secret-watch-{n}.path | grep -x waiting > /dev/null", timeout=120
               )
           machine.wait_until_succeeds(
-              "systemctl show -p ActiveState --value vmauth-secret-restart.service | grep -qx inactive", timeout=120
+              "systemctl show -p ActiveState --value vmauth-secret-restart.service | grep -x inactive > /dev/null", timeout=120
           )
 
       def status(token):
@@ -4162,7 +4168,7 @@ in
       wait_active(machine, "vmauth.service")
       machine.wait_for_open_port(4204)
       machine.succeed(
-          "journalctl -u vmauth.service --no-pager | grep -qF 'adminPasswordFile is empty or only whitespace'"
+          "journalctl -u vmauth.service --no-pager | grep -F 'adminPasswordFile is empty or only whitespace' > /dev/null"
       )
       out = machine.succeed(
           "curl -s -w '\\n%{http_code}' -u 'admin:' 'http://127.0.0.1:4204/metrics/api/v1/labels'"

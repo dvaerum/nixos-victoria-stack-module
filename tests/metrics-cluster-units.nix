@@ -133,7 +133,7 @@ let
 
     def wait_sample(machine, name, value, select="127.0.0.1:4201"):
         machine.wait_until_succeeds(
-            f"curl -sf 'http://{select}/select/0/prometheus/api/v1/export?match[]={name}' | grep -q '\"values\":\\[{value}\\]'",
+            f"curl -sf 'http://{select}/select/0/prometheus/api/v1/export?match[]={name}' | grep '\"values\":\\[{value}\\]' > /dev/null",
             timeout=60,
         )
   '';

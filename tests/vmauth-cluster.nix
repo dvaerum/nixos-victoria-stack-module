@@ -356,7 +356,7 @@ in
 
       def poll(cmd, pattern, timeout=90):
           # A fresh write is not visible at once (flush, and vmselect's 30s latency offset).
-          machine.wait_until_succeeds(f"{cmd} | grep -q '{pattern}'", timeout=timeout)
+          machine.wait_until_succeeds(f"{cmd} | grep '{pattern}' > /dev/null", timeout=timeout)
 
       def no_route(cred, url, extra=""):
           code, body = http(machine, url, cred, f"--path-as-is -g {extra}")

@@ -304,7 +304,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/export?match[]=cluster_snapshot_a' "
-          "| grep -q '\"values\":\\[7\\]'",
+          "| grep '\"values\":\\[7\\]' > /dev/null",
           timeout=60,
       )
 
@@ -312,7 +312,7 @@ in
       # snapshot holds only flushed parts, and the fresh sample sits in memory
       # until vmstorage's periodic flush, so wait for the part files first.
       machine.wait_until_succeeds(
-          "find /var/lib/victoriametrics/data/small -mindepth 2 -type f | grep -q .", timeout=60
+          "find /var/lib/victoriametrics/data/small -mindepth 2 -type f | grep . > /dev/null", timeout=60
       )
       machine.succeed("systemctl start vmstorage-snapshot.service")
       base = "/var/lib/victoriametrics/snapshots"
@@ -321,7 +321,7 @@ in
       name = listed["snapshots"][0]
       machine.succeed(f"test -d {base}/{name}/metadata")
       # The data is in it: data/{small,big,indexdb} link to the live parts (hence -L).
-      machine.succeed(f"find -L {base}/{name}/data -mindepth 2 -type f | grep -q .")
+      machine.succeed(f"find -L {base}/{name}/data -mindepth 2 -type f | grep . > /dev/null")
 
       # The schedule is armed.
       machine.succeed("systemctl is-enabled vmstorage-snapshot.timer")
@@ -373,7 +373,7 @@ in
       for job in ["vmstorage", "vminsert", "vmselect", "victorialogs"]:
           machine.wait_until_succeeds(
               "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/export"
-              f"?match[]=vm_app_version%7Bjob%3D%22{job}%22%2Cinstance%3D%22stackhost%22%7D' | grep -q vm_app_version",
+              f"?match[]=vm_app_version%7Bjob%3D%22{job}%22%2Cinstance%3D%22stackhost%22%7D' | grep vm_app_version > /dev/null",
               timeout=90,
           )
     '';

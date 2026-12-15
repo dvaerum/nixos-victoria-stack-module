@@ -755,7 +755,7 @@ let
       # Rotation: replacing a tenant's token file restarts Grafana, and the
       # datasource now sends the new token (vmauth does not list it: closed).
       machine.wait_until_succeeds(
-          "systemctl show -p SubState --value grafana-tenant-token-watch.path | grep -qx waiting", timeout=120
+          "systemctl show -p SubState --value grafana-tenant-token-watch.path | grep -x waiting > /dev/null", timeout=120
       )
       was = machine.succeed("systemctl show -p InvocationID --value grafana.service").strip()
       machine.succeed("printf %s tenant-a-token-rotated > ${secretDir}/a")

@@ -75,7 +75,7 @@ in
       def series(m, name):
           since = int(time.time()) - 600
           out = m.wait_until_succeeds(
-              f"curl -sfg {READ} '{VMAUTH}/metrics/api/v1/export?match[]={name}&start={since}' | grep -q . && "
+              f"curl -sfg {READ} '{VMAUTH}/metrics/api/v1/export?match[]={name}&start={since}' | grep . > /dev/null && "
               f"curl -sfg {READ} '{VMAUTH}/metrics/api/v1/export?match[]={name}&start={since}'",
               timeout=120)
           return [json.loads(l)["metric"] for l in out.splitlines() if l.strip()]

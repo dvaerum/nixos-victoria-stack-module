@@ -632,7 +632,7 @@ in
       # asserting the value is queryable.
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_test_metric' "
-          "| grep -q '\"value\":\\[.*,\"42\"\\]'"
+          "| grep '\"value\":\\[.*,\"42\"\\]' > /dev/null"
       )
 
       # The data directory systemd creates for a DynamicUser must not be
@@ -690,7 +690,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_static_user_test_metric' "
-          "| grep -q victoria_stack_static_user_test_metric"
+          "| grep victoria_stack_static_user_test_metric > /dev/null"
       )
     '';
   };
@@ -726,7 +726,7 @@ in
       )
       query = (
           "curl -sf 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query?query=victoria_stack_migration_probe' "
-          "| grep -q '\"value\":\\[.*,\"42\"\\]'"
+          "| grep '\"value\":\\[.*,\"42\"\\]' > /dev/null"
       )
       machine.wait_until_succeeds(query)
       # Stopping flushes the in-memory samples to disk, so they survive the flip.
@@ -905,7 +905,7 @@ in
 
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4202/select/logsql/query' -d 'query=victoria_stack_test_log_roundtrip' "
-          "| grep -q victoria_stack_test_log_roundtrip"
+          "| grep victoria_stack_test_log_roundtrip > /dev/null"
       )
     '';
   };
@@ -949,7 +949,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4202/select/logsql/query' -d 'query=victoria_stack_static_user_test_log' "
-          "| grep -q victoria_stack_static_user_test_log"
+          "| grep victoria_stack_static_user_test_log > /dev/null"
       )
     '';
   };
@@ -1109,7 +1109,7 @@ in
 
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' "
-          "| grep -q victoria_stack_test_service"
+          "| grep victoria_stack_test_service > /dev/null"
       )
     '';
   };
@@ -1163,7 +1163,7 @@ in
       )
       machine.wait_until_succeeds(
           "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' "
-          "| grep -q victoria_stack_static_user_test_service"
+          "| grep victoria_stack_static_user_test_service > /dev/null"
       )
     '';
   };
@@ -1524,7 +1524,7 @@ in
           "'http://127.0.0.1:4202/insert/jsonline?_time_field=date&_msg_field=log.message'"
       )
       machine.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4202/select/logsql/query' -d 'query=snapshot_test_line' | grep -q snapshot_test_line"
+          "curl -sf 'http://127.0.0.1:4202/select/logsql/query' -d 'query=snapshot_test_line' | grep snapshot_test_line > /dev/null"
       )
       import json
 
@@ -1570,7 +1570,7 @@ in
           "'http://127.0.0.1:4203/insert/opentelemetry/v1/traces'"
       )
       machine.wait_until_succeeds(
-          "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' | grep -q snapshot_test_service"
+          "curl -sf 'http://127.0.0.1:4203/select/jaeger/api/services' | grep snapshot_test_service > /dev/null"
       )
       import json
 
@@ -1745,7 +1745,7 @@ in
       for job in ["vmstorage", "vminsert", "vmselect", "victorialogs", "victoriatraces", "vmauth"]:
           machine.wait_until_succeeds(
               "curl -sfG 'http://127.0.0.1:4201/select/0/prometheus/api/v1/query' "
-              f"--data-urlencode 'query=count({{job=\"{job}\",instance=\"stackhost\"}})' | grep -q '\"value\"'",
+              f"--data-urlencode 'query=count({{job=\"{job}\",instance=\"stackhost\"}})' | grep '\"value\"' > /dev/null",
               timeout=120,
           )
     '';
@@ -2163,11 +2163,11 @@ in
       # unit has failed and been rescheduled.
       machine.wait_until_succeeds(
           "systemctl show -p NRestarts,ActiveState victorialogs.service "
-          "| grep -qE 'NRestarts=[1-9]|ActiveState=failed'",
+          "| grep -E 'NRestarts=[1-9]|ActiveState=failed' > /dev/null",
           timeout=60,
       )
       machine.succeed("test -d /var/lib/private/victorialogs")
-      machine.fail("ls /var/lib/private/victorialogs | grep -q pwned")
+      machine.fail("ls /var/lib/private/victorialogs | grep pwned > /dev/null")
     '';
   };
 
@@ -2381,7 +2381,7 @@ in
         # unit loops through restarts and never becomes active.
         short.succeed("systemctl start --no-block victorialogs.service")
         short.wait_until_succeeds(
-            "systemctl show -p NRestarts victorialogs.service | grep -qE 'NRestarts=[2-9]'",
+            "systemctl show -p NRestarts victorialogs.service | grep -E 'NRestarts=[2-9]' > /dev/null",
             timeout=120,
         )
         state = short.succeed("systemctl show -p ActiveState --value victorialogs.service").strip()

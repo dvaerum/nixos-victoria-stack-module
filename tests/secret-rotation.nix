@@ -248,7 +248,7 @@ in
               f"test \"$(systemctl show -p InvocationID --value vmauth-secret-restart.service)\" != {seen[-1]}",
           )
           seen.append(invocation("vmauth-secret-restart.service"))
-      machine.wait_until_succeeds("systemctl show -p ActiveState --value vmauth-secret-restart.service | grep -qx inactive")
+      machine.wait_until_succeeds("systemctl show -p ActiveState --value vmauth-secret-restart.service | grep -x inactive > /dev/null")
       machine.require_unit_state("vmauth.service", "inactive")
       machine.succeed("systemctl start vmauth.service")
       wait_active(machine, "vmauth.service")
