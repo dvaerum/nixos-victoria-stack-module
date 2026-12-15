@@ -431,6 +431,13 @@ The collector takes over a few things; everything else on those services stays y
 
 What changed incompatibly, and what to do:
 
+- **The collector gives up on a batch after 12 hours, not never**
+  (`services.victoriaCollector.alloy.retryOnFailure.maxElapsedTime`, default
+  `"12h"`, was `"0s"`). A gateway outage shorter than that loses nothing; a longer
+  one now drops the oldest batches instead of retrying until the queue is full.
+  Set `"0s"` to keep the old behaviour. Alloy's own default of 5 minutes (what
+  `null` gives) drops the data of any longer outage.
+
 - **Every listener is an `ipAddress` and a `port`**
   ([0041](./docs/decisions/0041-listeners-are-ip-address-and-port.md)): the
   `listenAddress = "host:port"` options are gone, with no compatibility shim.

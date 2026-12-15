@@ -1135,11 +1135,11 @@ in
           countOccurrences = needle: haystack: (lib.length (lib.splitString needle haystack)) - 1;
           checks = {
             "no tls block when unset" = !(lib.hasInfix "tls {" textUnset);
-            # Retrying forever is the default (the disk queue is what bounds
-            # data held during an outage), so the block exists with ONLY that.
-            "unset: retry block holds only max_elapsed_time = 0s" =
+            # A batch is retried for 12 h by default (the disk queue holds the data
+            # meanwhile), so the block exists with ONLY that.
+            "unset: retry block holds only max_elapsed_time = 12h" =
               lib.hasInfix "retry_on_failure {" textUnset
-              && lib.hasInfix ''max_elapsed_time = "0s"'' textUnset
+              && lib.hasInfix ''max_elapsed_time = "12h"'' textUnset
               && !(lib.hasInfix "initial_interval" textUnset)
               && !(lib.hasInfix "max_interval" textUnset);
             "insecure_skip_verify set on both exporters" =
@@ -2894,7 +2894,7 @@ in
         "queue_size = 1073741824"
         "}"
         "retry_on_failure {"
-        ''max_elapsed_time = "0s"''
+        ''max_elapsed_time = "12h"''
         "}"
         "}"
       ];
@@ -3167,8 +3167,8 @@ in
       throw "queue.directory .. guard wrong"
   );
 
-  retry-forever-is-the-default-and-the-operator-can-override =
-    pkgs.runCommand "retry-forever-default" { }
+  retry-for-12h-is-the-default-and-the-operator-can-override =
+    pkgs.runCommand "retry-12h-default" { }
       (
         let
           textFor =
@@ -3182,13 +3182,21 @@ in
               };
             }).config.environment.etc."alloy/config.alloy".text;
           checks = {
-            "default retries forever on both exporters" =
-              lib.length (lib.splitString ''max_elapsed_time = "0s"'' (textFor { })) == 2;
+            "default retries for 12h on both exporters" =
+              lib.length (lib.splitString ''max_elapsed_time = "12h"'' (textFor { })) == 2;
+            # "0s" is how an operator asks for never dropping a batch.
+            "0s is rendered as given: never give up" = lib.hasInfix ''max_elapsed_time = "0s"'' (textFor {
+              maxElapsedTime = "0s";
+            });
+            "null omits the setting (Alloy's own 5m)" =
+              !(lib.hasInfix "max_elapsed_time" (textFor {
+                maxElapsedTime = null;
+              }));
             "an operator value wins" =
               lib.hasInfix ''max_elapsed_time = "5m"'' (textFor {
                 maxElapsedTime = "5m";
               })
-              && !(lib.hasInfix ''max_elapsed_time = "0s"'' (textFor {
+              && !(lib.hasInfix ''max_elapsed_time = "12h"'' (textFor {
                 maxElapsedTime = "5m";
               }));
           };

@@ -317,27 +317,37 @@ in
 
         maxElapsedTime = mkOption {
           type = types.nullOr common.durationType;
-          default = "0s";
-          example = "5m";
+          default = "12h";
+          example = "0s";
           description = ''
             `otelcol.exporter.otlphttp`'s
             `retry_on_failure.max_elapsed_time` -- how long a gateway
-            outage can last before Alloy gives up on a batch entirely.
-            The default `"0s"` means never: a batch keeps retrying until the
-            gateway is back, and the disk-backed `queue` is what bounds the
-            data held (when it is full the newest data is rejected and the
-            already queued data is kept). Alloy's own default is `5m`, after
-            which it logs "Dropping data" even though the queue still has room
-            -- so a longer outage would lose data the queue was meant to
-            protect. Set a duration to give up sooner; `null` omits the
-            setting (Alloy's own `5m`).
+            outage can last before Alloy gives up on a batch and drops it.
+            With the default `"12h"` a batch keeps retrying for twelve hours,
+            so an outage shorter than that loses nothing: the disk-backed
+            `queue` holds the data and it is delivered, with its original
+            timestamps, once the gateway is back. Alloy's own default is `5m`,
+            after which it logs "Dropping data ... no more retries left" even
+            though the queue still has room, and the queue then drains by
+            dropping -- a long outage loses nearly everything sent during it.
+
+            To never drop data because of how long the outage lasts, set
+            `"0s"`: a batch then retries until the gateway is back, and the
+            queue size (`queue.maxSizeBytes`, per exporter) is the only limit.
+            When the queue is full Alloy rejects the newest data and keeps
+            what is already queued. Set a shorter duration to give up sooner,
+            or `null` to omit the setting (Alloy's own `5m`).
+
+            The window is only as long as the queue lasts: twelve hours of a
+            host's data must fit in `queue.maxSizeBytes`, or the newest data
+            is rejected before the twelve hours are up.
 
             Only some failures are retried: the exporter treats a 401, 403,
             413 or 500 answer as a permanent error and drops that batch at
             once (logged as "Dropping data ... Permanent error"), whatever this
             setting says -- so a wrong or rotated-away `writeTokenFile` token
             loses data from the very first batch. 429 and 503 answers are
-            retried (forever with the default `"0s"`).
+            retried until this time has passed.
           '';
         };
       };
