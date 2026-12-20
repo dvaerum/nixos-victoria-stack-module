@@ -627,6 +627,56 @@ positive integer, meaning >0
 
 
 
+## services\.victoriaCollector\.secretCheckInterval
+
+
+
+How often the write token the collector’s units loaded (Alloy’s and the journal uploader’s) secret files are compared with the copy the running
+unit loaded, restarting the unit when they differ
+(docs/decisions/0038)\. It is the longest a replaced secret stays in use
+when the secrets manager publishes a rotation by swapping a symlink
+(sops-nix, agenix); an edit in place is noticed at once by a path unit,
+whatever this is set to\.
+
+The timer exists only for a unit that has secret files, so a host with
+none runs nothing\. On a host whose secrets are only ever edited in
+place, raise it (` "10m" `, ` "1h" `): each run is one small oneshot of a
+few ` cmp ` calls\. One check runs a minute after boot whatever this is\.
+
+A difference is only acted on once the files have stopped changing for
+3 seconds, so a certificate and its key written one after the other
+restart the unit once, with both\. A longer gap between the files is not
+covered\.
+
+Format: one or more whole numbers with a unit of ` s `, ` m ` or ` h `
+(` 90s `, ` 10m `, ` 1h30m `) of at most 6 digits each; zero is not allowed\.
+
+
+
+*Type:*
+string matching the pattern (\[0-9]{1,6}\[smh])+
+
+
+
+*Default:*
+
+```nix
+"1m"
+```
+
+
+
+*Example:*
+
+```nix
+"10m"
+```
+
+*Declared by:*
+ - [nixosModule/victoriaCollector/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaCollector/options.nix)
+
+
+
 ## services\.victoriaCollector\.traces\.enable
 
 
@@ -3396,6 +3446,8 @@ true
 
 ## services\.victoriaStack\.metrics\.mcp\.package
 
+
+
 The mcp-victoriametrics package to use\. Defaults to this flake’s own packages\.mcp-victoriametrics\.
 
 
@@ -3562,8 +3614,6 @@ null
 
 
 ## services\.victoriaStack\.metrics\.mcp\.logLevel
-
-
 
 ` MCP_LOG_LEVEL ` – identical across all three
 mcp-victoria\* binaries\. ` null ` (the default)
@@ -4197,6 +4247,56 @@ string matching the pattern \[0-9]+\[kKmMgG]?
 
 ```nix
 "1m"
+```
+
+*Declared by:*
+ - [nixosModule/victoriaStack/options\.nix](https://github.com/dvaerum/nixos-victoria-stack-module/blob/main/nixosModule/victoriaStack/options.nix)
+
+
+
+## services\.victoriaStack\.secretCheckInterval
+
+
+
+How often the units’ (vmauth’s, Grafana’s and VictoriaLogs’ syslog TLS) secret files are compared with the copy the running
+unit loaded, restarting the unit when they differ
+(docs/decisions/0038)\. It is the longest a replaced secret stays in use
+when the secrets manager publishes a rotation by swapping a symlink
+(sops-nix, agenix); an edit in place is noticed at once by a path unit,
+whatever this is set to\.
+
+The timer exists only for a unit that has secret files, so a host with
+none runs nothing\. On a host whose secrets are only ever edited in
+place, raise it (` "10m" `, ` "1h" `): each run is one small oneshot of a
+few ` cmp ` calls\. One check runs a minute after boot whatever this is\.
+
+A difference is only acted on once the files have stopped changing for
+3 seconds, so a certificate and its key written one after the other
+restart the unit once, with both\. A longer gap between the files is not
+covered\.
+
+Format: one or more whole numbers with a unit of ` s `, ` m ` or ` h `
+(` 90s `, ` 10m `, ` 1h30m `) of at most 6 digits each; zero is not allowed\.
+
+
+
+*Type:*
+string matching the pattern (\[0-9]{1,6}\[smh])+
+
+
+
+*Default:*
+
+```nix
+"1m"
+```
+
+
+
+*Example:*
+
+```nix
+"10m"
 ```
 
 *Declared by:*
