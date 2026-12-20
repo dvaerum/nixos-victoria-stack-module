@@ -74,6 +74,7 @@ let
   secretUnitName = "vmauth-secret-restart";
   secretUnits = secretRestart.mkUnits {
     enable = watchedSecrets != { };
+    checkInterval = topCfg.secretCheckInterval;
     name = secretUnitName;
     description = "Restart vmauth after one of its secret files changed";
     credentials = lib.mapAttrsToList (id: path: {

@@ -11,12 +11,26 @@ the units where they differ. Two triggers run it:
 
 - the existing path unit (`PathChanged=`), which reacts at once to an in-place
   edit;
-- a timer, every minute (`OnUnitInactiveSec=1min`, accuracy 5 s), which also
-  catches what inotify cannot see.
+- a timer, every minute by default (`OnUnitInactiveSec`, accuracy 5 s), which
+  also catches what inotify cannot see.
 
-The timer's period is the longest a replaced secret stays in use. It is not an
-option: nothing asked for a different value, and one can be added later without
-a migration.
+The timer's period is the longest a replaced secret stays in use. It is the
+option `secretCheckInterval` (default `"1m"`), declared by both module trees
+because the collector works without the stack. A host whose secrets are only
+ever edited in place can raise it. The timer exists only for a unit that has
+secret files.
+
+A difference is acted on only after the source files have stopped changing for
+3 seconds (the helper hashes them, waits, hashes again, up to five rounds): an
+update of several files, a certificate and then its key, would otherwise restart
+the unit on the first one, into a pair it refuses. This is a settle time, not a
+pair check, because the helper is shared with token files and knows no pairs;
+a gap between the files longer than the wait is not covered. After the wait the
+helper restarts every unit that differed at the first look as well as any that
+differs now: systemd copies a unit's credentials again for each process it
+starts, so a unit restarted during the wait can hold the new copy while its
+config, rendered by `ExecStartPre`, is still from the old file (the VM test
+`token-file-replaced-during-a-restart-is-not-lost` fails without this).
 
 ## Why
 
@@ -47,8 +61,9 @@ Failing closed:
   fails at `LoadCredential=` (or in vmauth's render script, as before), so the
   old secret is not kept in use; the unit does not come back until the file is
   usable.
-- A file caught half-written is a difference too and restarts the unit into the
-  same failure, as the path unit already did.
+- A file caught half-written is a difference too. The settle wait above
+  usually lets it finish; one that does not is restarted into the same failure
+  as before, and `Restart=on-failure` retries the start.
 - A restart that fails leaves the unit failed, with no credentials directory, so
   the helper does not loop on it.
 

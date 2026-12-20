@@ -876,6 +876,10 @@ let
 in
 {
   options.services.victoriaStack = {
+    secretCheckInterval = (import ../secret-check-interval.nix { inherit lib; }).mkOption {
+      units = "the units' (vmauth's, Grafana's and VictoriaLogs' syslog TLS)";
+    };
+
     metrics =
       mkStorageServiceOptions {
         name = "victoriametrics";

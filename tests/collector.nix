@@ -1578,7 +1578,10 @@ in
           "printf 'rotation-token-three\\n' > /var/lib/rotation/token.new"  # gitleaks:allow
           " && mv /var/lib/rotation/token.new /var/lib/rotation/token"
       )
-      wait_active(collector, "alloy.service", timeout=120)
+      # Not wait_active: this second restart stops Alloy while it is still starting,
+      # and systemd shows `failed (signal)` for an instant before the new start,
+      # which wait_active takes for a crash loop. A real one fails the deliveries below.
+      collector.wait_until_succeeds("systemctl is-active alloy.service", timeout=120)
       collector.succeed("rm /tmp/requests.log")
       wait_delivered("/opentelemetry/v1/metrics", "rotation-token-three")  # gitleaks:allow
       wait_delivered("/insert/journald", "rotation-token-three")  # gitleaks:allow

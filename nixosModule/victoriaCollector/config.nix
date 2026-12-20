@@ -93,6 +93,7 @@ let
   systemctl = "${config.systemd.package}/bin/systemctl";
   secretUnitName = "victoria-collector-write-token-restart";
   secretUnits = secretRestart.mkUnits {
+    checkInterval = cfg.secretCheckInterval;
     name = secretUnitName;
     description = "Restart the collector units after the write-token file changed";
     credentials = map (unit: {

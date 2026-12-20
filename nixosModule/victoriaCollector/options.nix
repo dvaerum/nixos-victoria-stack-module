@@ -151,6 +151,10 @@ in
       '';
     };
 
+    secretCheckInterval = (import ../secret-check-interval.nix { inherit lib; }).mkOption {
+      units = "the write token the collector's units loaded (Alloy's and the journal uploader's)";
+    };
+
     hostType = mkOption {
       # Interpolated unescaped into generated Alloy config text
       # (config.alloy.nix: value = "${cfg.hostType}") -- restricted to a

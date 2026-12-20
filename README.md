@@ -401,9 +401,14 @@ else -- see `docs/decisions/0008-agnostic-secrets-file-options.md`.
 **Rotation.** A unit reads its secret files once, at start, so a replaced file
 restarts it (a unit you stopped stays stopped). This also holds for sops-nix and
 agenix, which publish a rotation by swapping a symlink rather than editing the
-file: the module compares each file with the copy its unit loaded every minute,
-so the old secret stays in use for at most about a minute after the switch. A
-`restartUnits` entry in sops-nix only makes it immediate. See
+file: the module compares each file with the copy its unit loaded every minute
+(`services.victoriaStack.secretCheckInterval` and
+`services.victoriaCollector.secretCheckInterval`, default `"1m"`; raise it on a
+host whose secrets are only edited in place), so the old secret stays in use for
+at most about that long after the switch. A certificate and its key written one
+after the other restart the unit once, with both: a difference is acted on after
+the files have held still for 3 seconds. A `restartUnits` entry in sops-nix only
+makes it immediate. See
 [`docs/decisions/0038`](./docs/decisions/0038-secret-rotation-is-noticed-by-content-not-by-events.md).
 
 ## Coexisting with your own Alloy / journald-upload config

@@ -48,6 +48,7 @@ let
   tlsFiles = lib.optionalAttrs supportsSyslog (syslog.tlsFiles cfg.syslog);
   secretUnitName = "${unitName}-secret-restart";
   secretUnits = secretRestart.mkUnits {
+    checkInterval = topCfg.secretCheckInterval;
     name = secretUnitName;
     description = "Restart ${unitName} after one of its secret files changed";
     credentials = lib.mapAttrsToList (id: path: {

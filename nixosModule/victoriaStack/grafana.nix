@@ -53,6 +53,7 @@ let
   secretUnitName = "grafana-secret-restart";
   secretUnits = secretRestart.mkUnits {
     enable = allTokens != [ ];
+    checkInterval = topCfg.secretCheckInterval;
     name = secretUnitName;
     description = "Restart Grafana after its vmauth read token changed";
     credentials = map (t: {

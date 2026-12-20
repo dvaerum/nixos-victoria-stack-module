@@ -60,6 +60,181 @@ let
   secret = name: "/run/secrets/${name}";
 in
 {
+  # How often the helper compares the files (docs/decisions/0038): one option per
+  # module tree, because the collector works without the stack. The four timers
+  # (vmauth, Grafana, the VictoriaLogs syslog TLS files, the collector's write
+  # token) all take it, and the default stays a minute.
+  secret-check-interval-reaches-every-timer =
+    let
+      stackWith =
+        interval:
+        (testLib.evalWith {
+          services.victoriaStack = {
+            metrics.enable = true;
+            logs = {
+              enable = true;
+              syslog.tls = {
+                enable = true;
+                ipAddress = "127.0.0.1";
+                certFile = "/run/s/cert";
+                keyFile = "/run/s/key";
+              };
+            };
+            grafana = {
+              enable = true;
+              readTokenFile = "${testLib.grafanaReadTokenFile}";
+            };
+            vmauth = {
+              adminPasswordFile = "/run/s/admin";
+              readTokensFile = "${testLib.vmauthReadTokensWithGrafana}";
+            };
+          }
+          // lib.optionalAttrs (interval != null) { secretCheckInterval = interval; };
+          services.grafana.enable = true;
+        }).config;
+      collectorWith =
+        interval:
+        (testLib.evalWithCollector {
+          services.victoriaCollector = {
+            metrics.enable = true;
+            writeEndpoint = "http://127.0.0.1:4204";
+            writeTokenFile = "/run/s/write";
+            hostType = "server";
+          }
+          // lib.optionalAttrs (interval != null) { secretCheckInterval = interval; };
+        }).config;
+      every = c: names: map (n: c.systemd.timers.${n}.timerConfig.OnUnitInactiveSec) names;
+      stackTimers = [
+        "vmauth-secret-restart"
+        "grafana-secret-restart"
+        "victorialogs-secret-restart"
+      ];
+      collectorTimers = [ "victoria-collector-write-token-restart" ];
+      rejects =
+        module:
+        !(builtins.tryEval (
+          builtins.deepSeq (testLib.evalWith module).config.systemd.timers.vmauth-secret-restart.timerConfig
+            [ ]
+        )).success;
+      stackModule' = v: {
+        services.victoriaStack = {
+          metrics.enable = true;
+          vmauth.adminPasswordFile = "/run/s/admin";
+          secretCheckInterval = v;
+        };
+      };
+      checks = {
+        "default: a minute on every stack timer" =
+          every (stackWith null) stackTimers == [
+            "1m"
+            "1m"
+            "1m"
+          ];
+        "default: a minute on the collector's timer" =
+          every (collectorWith null) collectorTimers == [ "1m" ];
+        "a stack value reaches vmauth, Grafana and VictoriaLogs" =
+          every (stackWith "10m") stackTimers == [
+            "10m"
+            "10m"
+            "10m"
+          ];
+        "a collector value reaches its timer" = every (collectorWith "1h") collectorTimers == [ "1h" ];
+        "the boot check stays at a minute whatever the interval" =
+          (stackWith "1h").systemd.timers.vmauth-secret-restart.timerConfig.OnBootSec == "1min";
+        "zero is rejected" = rejects (stackModule' "0s");
+        "a word is rejected" = rejects (stackModule' "often");
+        "a plain number is rejected" = rejects (stackModule' "60");
+      };
+      failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) checks);
+    in
+    pkgs.runCommand "secret-check-interval" { } (
+      if failed == [ ] then
+        "echo OK > $out"
+      else
+        throw "secretCheckInterval broken: ${builtins.toJSON failed}"
+    );
+
+  # A multi-file update (a certificate, then its key) must not restart the unit
+  # on the first file: the unit would start with the new certificate and the old
+  # key, a pair it can only refuse. The helper waits for the files to stop
+  # changing, so the one restart sees both. Runs the shared helper itself through
+  # the real path unit, with a consumer that logs the pair it was started with.
+  rotation-settles-a-two-file-update = pkgs.testers.nixosTest {
+    name = "victoria-stack-secret-rotation-settles-a-pair";
+
+    containers.machine =
+      { config, ... }:
+      let
+        restart = import "${nixosModule}/nixosModule/secret-restart.nix" { inherit lib pkgs config; };
+        units = restart.mkUnits {
+          name = "pair-restart";
+          checkInterval = "1m";
+          description = "Restart the pair consumer after its files changed";
+          credentials = [
+            {
+              unit = "pair-consumer.service";
+              id = "cert";
+              path = "/var/lib/pair/cert";
+            }
+            {
+              unit = "pair-consumer.service";
+              id = "key";
+              path = "/var/lib/pair/key";
+            }
+          ];
+          pathUnits.pair-files = {
+            description = "Watch the pair's files";
+            files = [
+              "/var/lib/pair/cert"
+              "/var/lib/pair/key"
+            ];
+          };
+        };
+      in
+      {
+        systemd.tmpfiles.rules = [
+          "d /var/lib/pair 0755 root root -"
+          "f /var/lib/pair/cert 0644 root root - one"
+          "f /var/lib/pair/key 0644 root root - one"
+        ];
+        systemd.services.pair-consumer = {
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig = {
+            LoadCredential = [
+              "cert:/var/lib/pair/cert"
+              "key:/var/lib/pair/key"
+            ];
+            ExecStart = pkgs.writeShellScript "pair-consumer" ''
+              echo "started with cert=$(cat "$CREDENTIALS_DIRECTORY/cert") key=$(cat "$CREDENTIALS_DIRECTORY/key")"
+              exec ${pkgs.coreutils}/bin/sleep infinity
+            '';
+          };
+        };
+        systemd.services.pair-restart = units.service;
+        systemd.timers.pair-restart = units.timer;
+        systemd.paths = units.paths;
+      };
+
+    testScript = ''
+      start_all()
+      machine.wait_for_unit("pair-consumer.service")
+      machine.wait_for_unit("pair-files.path")
+
+      # The certificate lands, and the key a second later: the two halves of one update.
+      machine.succeed("printf two > /var/lib/pair/cert; sleep 1; printf two > /var/lib/pair/key")
+      machine.wait_until_succeeds(
+          "journalctl -u pair-consumer --no-pager -o cat | grep 'cert=two key=two' > /dev/null",
+          timeout=90,
+      )
+      # Room for a second, late restart to show itself.
+      machine.sleep(10)
+
+      starts = machine.succeed("journalctl -u pair-consumer --no-pager -o cat | grep '^started with'")
+      assert "cert=two key=one" not in starts, "a start saw the new certificate with the old key:\n" + starts
+      assert starts.count("started with") == 2, "expected the first start and one restart:\n" + starts
+    '';
+  };
+
   rotation-by-symlink-swap-restarts-every-consumer = pkgs.testers.nixosTest {
     name = "victoria-stack-secret-rotation-sops";
 

@@ -4,18 +4,25 @@
 #
 # Two triggers run the same helper: a path unit (fast, but sees only an
 # in-place edit) and a timer (sees everything, including the symlink swap that
-# sops-nix and agenix publish a rotation with). The timer's period is the
-# longest a replaced secret stays in use.
+# sops-nix and agenix publish a rotation with). The timer's period
+# (`secretCheckInterval`, secret-check-interval.nix) is the longest a replaced
+# secret stays in use.
 {
   lib,
   pkgs,
   config,
 }:
 let
+  # How long the source files must hold still before a difference is acted on
+  # (secret-restart.sh). A multi-file update is only as long as its gap, which is
+  # normally well under a second.
+  settleSeconds = 3;
+
   helper = pkgs.writeShellApplication {
     name = "secret-restart";
     runtimeInputs = [
       config.systemd.package
+      pkgs.coreutils
       pkgs.diffutils
     ];
     text = builtins.readFile ./secret-restart.sh;
@@ -32,6 +39,7 @@ in
   # credentials:  [ { unit, id, path } ]: `id` is the LoadCredential= name `unit`
   #               loads the file at `path` under. `path` is the raw path.
   # pathUnits:    attrsOf { description, files }: `files` is one path or a list, specifier-escaped.
+  # checkInterval: the timer's period, a systemd time span.
   # enable:       false drops every unit (the arguments are then not evaluated).
   # extraExecStart: more ExecStart= lines, run after the helper.
   mkUnits =
@@ -40,6 +48,7 @@ in
       description,
       credentials,
       pathUnits,
+      checkInterval,
       enable ? true,
       extraExecStart ? [ ],
     }:
@@ -53,7 +62,7 @@ in
         inherit description;
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = [ "${lib.getExe helper} ${spec}" ] ++ extraExecStart;
+          ExecStart = [ "${lib.getExe helper} ${toString settleSeconds} ${spec}" ] ++ extraExecStart;
 
           # Reads root-only secret files and the credential copies of other
           # units' (dynamic) users; asks systemd to restart over its socket.
@@ -84,8 +93,9 @@ in
         description = "Check ${name}'s secret files for a rotation";
         wantedBy = [ "timers.target" ];
         timerConfig = {
+          # One check soon after boot starts the cycle; it is not the interval.
           OnBootSec = "1min";
-          OnUnitInactiveSec = "1min";
+          OnUnitInactiveSec = checkInterval;
           AccuracySec = "5s";
         };
       };
